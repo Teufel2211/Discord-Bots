@@ -58,7 +58,8 @@ function safeOptionLines(options, prefix = '') {
 }
 
 async function logCommand(client, interaction, settings) {
-  const channelId = settings?.logs?.commandChannelId;
+  // Ausgeführte Slash-Commands gehören in den normalen Bot-Logkanal.
+  const channelId = settings?.logs?.botChannelId;
   if (!channelId) return;
   const optionLines = safeOptionLines(interaction.options?.data || []);
   const description = [
