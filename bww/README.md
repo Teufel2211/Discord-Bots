@@ -105,6 +105,8 @@ Die wichtigsten Setup-Schritte:
 - `/setup-welcome` – Begrüßungskanal und Begrüßungstext konfigurieren.
 - `/setup-verify` – Verifizierungskanal und Verifizierungsrolle konfigurieren.
 - `/setup-status` – Statusnachricht in einem Textkanal erstellen.
+- `/setup-logs` – getrennte Kanäle für Bot-Ereignisse und Command-/Feature-Protokolle konfigurieren.
+- `/rover-lookup` – RoVer-Verknüpfung eines Mitglieds abfragen (Administrator).
 - `/setup-permission` – Rollen für unterstützte Commands freischalten.
 
 ## Protokollierung und RoVer-API
