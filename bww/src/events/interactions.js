@@ -175,10 +175,10 @@ module.exports = async (interaction, client) => {
         return interaction.reply({ content: '❌ In ' + channel + ' fehlen mir Kanal ansehen, Nachrichten senden oder Links einbetten.', ...EPHEMERAL });
       }
     }
-    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id, commandCatalogHash: '' };
+    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id };
     await saveGuildSettings(interaction.guildId, config, interaction.user.id);
     await logCommand(client, interaction, config);
-    await publishCommandCatalog(client, interaction.guild, commands, true);
+    await publishCommandCatalog(client, interaction.guild, commands);
     return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
   }
   if (command === 'rover-lookup') {
