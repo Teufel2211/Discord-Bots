@@ -216,6 +216,20 @@ const commands = [
     { name: 'footer', description: 'Neuer Footer-Text', type: 3, required: false }
   ]},
 
+  { name: 'bot-status', description: 'Ändert den globalen Bot-Status und die Aktivitätsanzeige.', options: [
+    { name: 'status', description: 'Online-Status', type: 3, required: true, choices: [
+      { name: 'Online', value: 'online' }, { name: 'Abwesend', value: 'idle' },
+      { name: 'Nicht stören', value: 'dnd' }, { name: 'Unsichtbar', value: 'invisible' }
+    ]},
+    { name: 'typ', description: 'Art der Aktivitätsanzeige', type: 3, required: true, choices: [
+      { name: 'Spielt', value: 'playing' }, { name: 'Hört', value: 'listening' },
+      { name: 'Schaut', value: 'watching' }, { name: 'Custom Status', value: 'custom' },
+      { name: 'Tritt an', value: 'competing' }
+    ]},
+    { name: 'text', description: 'Anzeigetext (max. 128 Zeichen)', type: 3, required: true },
+    { name: 'emoji', description: 'Optionales Emoji nur für Custom Status', type: 3, required: false }
+  ]},
+
 ];
 
 function isAllowed(interaction, config) {
