@@ -144,7 +144,7 @@ async function publishCommandCatalog(client, guild, commands) {
       chunks.push(current);
       current = '';
     }
-    current += (current ? '\\n' : '') + line;
+    current += (current ? '\n' : '') + line;
   }
   if (current) chunks.push(current);
 
