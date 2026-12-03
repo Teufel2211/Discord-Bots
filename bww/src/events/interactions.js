@@ -1,7 +1,7 @@
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
-const { lookupDiscordUser } = require('../utils/rover');
+const { lookupDiscordUser, lookupRobloxUser, syncDiscordUser } = require('../utils/rover');
 const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../utils/database');
 const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
@@ -180,6 +180,52 @@ module.exports = async (interaction, client) => {
     await logCommand(client, interaction, config);
     await publishCommandCatalog(client, interaction.guild, commands);
     return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
+  }
+  if (command === 'rover-roblox-lookup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const robloxId = interaction.options.getString('roblox_id', true).trim();
+    if (!/^\\d{1,20}$/.test(robloxId)) return interaction.reply({ content: '❌ Bitte eine gültige numerische Roblox-ID angeben.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const result = await lookupRobloxUser(interaction.guildId, robloxId);
+      const linkedUsers = result?.discordUsers || result?.discord_users || [];
+      if (!result || !linkedUsers.length) return interaction.editReply({ content: 'ℹ️ Für die Roblox-ID **' + robloxId + '** wurde in diesem Server keine freigegebene Discord-Verknüpfung gefunden.' });
+      const lines = linkedUsers.slice(0, 15).map(member => {
+        const user = member.user || member;
+        const id = user.id || member.id || 'unbekannt';
+        const tag = user.username || user.global_name || 'Unbekannt';
+        const nick = member.nick ? ' · Nickname: ' + String(member.nick).slice(0, 60) : '';
+        return '• <@' + id + '> — **' + String(tag).slice(0, 80) + '** (' + id + ')' + nick;
+      });
+      return interaction.editReply({ content: '## RoVer: Roblox → Discord\n**Roblox-ID:** ' + robloxId + '\n**Verknüpfte Discord-Konten:** ' + linkedUsers.length + '\n' + lines.join('\n') + (linkedUsers.length > 15 ? '\n… und ' + (linkedUsers.length - 15) + ' weitere.' : '') });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Abfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
+  if (command === 'rover-sync') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Synchronisierungen starten.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const target = interaction.options.getUser('user', true);
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const result = await syncDiscordUser(interaction.guildId, target.id);
+      if (!result) return interaction.editReply({ content: 'ℹ️ RoVer hat keine Synchronisierungsdaten zurückgegeben. Prüfe, ob das Mitglied verknüpft und die Freigabe aktiv ist.' });
+      const actions = result.actions || {};
+      const ids = (values) => Array.isArray(values) && values.length ? values.slice(0, 15).map(id => /^\\d+$/.test(String(id)) ? '<@&' + id + '>' : String(id).slice(0, 80)).join(', ') : 'Keine';
+      const lines = [
+        '**Mitglied:** ' + target + ' (' + target.id + ')',
+        '**Rollen verwalten möglich:** ' + (actions.canManageRoles ?? actions.can_manage_roles ? 'Ja' : 'Nein'),
+        '**Nickname verwalten möglich:** ' + (actions.canManageNicknames ?? actions.can_manage_nicknames ? 'Ja' : 'Nein'),
+        '**Hinzugefügte Rollen:** ' + ids(result.addedRoles || result.added_roles),
+        '**Entfernte Rollen:** ' + ids(result.removedRoles || result.removed_roles),
+        '**Nicht verwaltbare gebundene Rollen:** ' + ids(result.unmanageableBoundRoles || result.unmanageable_bound_roles),
+        '**Fehlgeschlagene Rollen:** ' + ids(result.failedRoles || result.failed_roles)
+      ];
+      return interaction.editReply({ content: '## RoVer-Synchronisierung abgeschlossen\n' + lines.join('\n') });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Synchronisierung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
   }
   if (command === 'rover-lookup') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
