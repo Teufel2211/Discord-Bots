@@ -278,7 +278,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
     db('bww_embed_messages?select=id,message_id,payload,updated_at&guild_id=eq.'+g+'&order=updated_at.desc&limit=50',{headers:{Prefer:'return=representation'}}),
     db('bww_scheduled_embeds?select=id,channel_id,payload,schedule_type,interval_minutes,next_run_at,status,last_sent_at,last_error,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}})
   ]);
-  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),'<code>'+escapeHtml(r.message_id)+'</code>',escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+button('Änderungen einreihen'))]);
+  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),'<code>'+escapeHtml(r.message_id)+'</code>',escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))]);
   const scheduledRows=scheduled.map(item=>[
     escapeHtml(item.payload?.title||item.payload?.description?.slice(0,55)||'Ohne Titel'),
     '<code>'+escapeHtml(item.channel_id)+'</code>',
@@ -289,7 +289,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
     item.status==='active'?form('/embeds/cancel',field('Plan-ID','id',item.id,'hidden')+button('Abbrechen','danger')):'—'
   ]);
   const body=card('Embed erstellen und planen',form('/embeds/send',
-    field('Kanal-ID','channel_id','','text',true)+field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Farbe (HEX)','color','#2F3136')+
+    field('Kanal-ID','channel_id','','text',true)+field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Ping vor dem Embed (optional)','ping','','text',false)+field('Farbe (HEX)','color','#2F3136')+
     select('Versandart','schedule_type',[['now','Sofort senden'],['once','Einmalig planen'],['recurring','Wiederkehrend senden']],'now')+
     field('Datum und Uhrzeit (Europe/Berlin)','scheduled_at','','datetime-local')+
     field('Wiederholung alle X Minuten','interval_minutes',60,'number')+
@@ -301,7 +301,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
 });
 app.post('/embeds/send',requireSession,async(req,res)=>{
   const channelId=String(req.body.channel_id||'').trim();
-  const embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').trim().slice(0,4000),image:String(req.body.image||'').trim().slice(0,1000),color:String(req.body.color||'#2F3136').trim()};
+  const embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').trim().slice(0,4000),image:String(req.body.image||'').trim().slice(0,1000),color:String(req.body.color||'#2F3136').trim(),ping:String(req.body.ping||'').trim().slice(0,1900)};
   const mode=String(req.body.schedule_type||'now');
   if(!/^\\d{15,22}$/.test(channelId)||!embed.description)return res.status(400).send('Kanal-ID und Text sind erforderlich.');
   if(!/^#[0-9a-fA-F]{6}$/.test(embed.color))return res.status(400).send('Die Embed-Farbe muss ein HEX-Wert wie #2F3136 sein.');
@@ -328,7 +328,7 @@ app.post('/embeds/cancel',requireSession,async(req,res)=>{
   res.redirect('/embeds');
 });
 app.post('/embeds/edit',requireSession,async(req,res)=>{
-  const id=String(req.body.id||''),embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').slice(0,4000),image:String(req.body.image||'').slice(0,1000)};
+  const id=String(req.body.id||''),embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').slice(0,4000),image:String(req.body.image||'').slice(0,1000),ping:String(req.body.ping||'').trim().slice(0,1900)};
   const exists=await db('bww_embed_messages?select=id&guild_id=eq.'+req.dashboardSession.guild_id+'&id=eq.'+id+'&limit=1',{headers:{Prefer:'return=representation'}});
   if(!exists.length)return res.status(404).send('Embed nicht gefunden.');
   await queueAction(req,'embed_edit',{id,embed});
