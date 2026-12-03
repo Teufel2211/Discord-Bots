@@ -87,7 +87,10 @@ async function publishCommandCatalog(client, guild, commands, force = false) {
 
   const channel = await fetchLogChannel(client, channelId);
   if (!channel) return false;
-  const lines = (commands || []).map(command => '**/' + command.name + '** — ' + (command.description || 'Keine Beschreibung'));
+  const lines = (commands || []).flatMap(command => [
+    '**/' + command.name + '** — ' + (command.description || 'Keine Beschreibung'),
+    ...(command.options || []).map(option => '  • `' + option.name + '` — ' + (option.description || 'Option'))
+  ]);
   const chunks = [];
   let current = '';
   for (const line of lines) {
