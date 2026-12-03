@@ -140,6 +140,7 @@ client.once(Events.ClientReady, async (bot) => {
     }
   } catch (err) {
     console.error('Slash-Command Registrierung fehlgeschlagen:', err.message);
+    for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Slash-Command-Registrierung fehlgeschlagen', err?.message || String(err), 'error');
     console.log(`BWW Bot online als ${bot.user.tag} (Commands nicht aktualisiert)`);
   }
 
@@ -219,6 +220,10 @@ client.on(Events.GuildCreate, (guild) => {
 });
 client.on(Events.GuildDelete, (guild) => {
   void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
+});
+
+client.on(Events.GuildMemberRemove, (member) => {
+  void logBotEvent(client, member.guild.id, 'Servermitglied verlassen', (member.user?.tag || member.id) + ' hat den Server verlassen.', 'warning');
 });
 
 client.on(Events.GuildMemberAdd, (member) => {
