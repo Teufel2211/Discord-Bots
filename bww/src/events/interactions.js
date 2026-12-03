@@ -163,6 +163,7 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command !== 'setup-logs') void logCommand(client, interaction, config);
   if (command === 'bot-status') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen den globalen Bot-Status ändern.', ...EPHEMERAL });
     const status = interaction.options.getString('status', true);
@@ -182,7 +183,6 @@ module.exports = async (interaction, client) => {
       return interaction.reply({ content: '❌ Bot-Status konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 300), ...EPHEMERAL });
     }
   }
-  if (command !== 'setup-logs') void logCommand(client, interaction, config);
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
     const botChannel = interaction.options.getChannel('botkanal', true);
