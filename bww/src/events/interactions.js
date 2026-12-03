@@ -185,7 +185,7 @@ module.exports = async (interaction, client) => {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
     if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
     const robloxId = interaction.options.getString('roblox_id', true).trim();
-    if (!/^\\d{1,20}$/.test(robloxId)) return interaction.reply({ content: '❌ Bitte eine gültige numerische Roblox-ID angeben.', ...EPHEMERAL });
+    if (!/^\d{1,20}$/.test(robloxId)) return interaction.reply({ content: '❌ Bitte eine gültige numerische Roblox-ID angeben.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
     try {
       const result = await lookupRobloxUser(interaction.guildId, robloxId);
@@ -212,7 +212,7 @@ module.exports = async (interaction, client) => {
       const result = await syncDiscordUser(interaction.guildId, target.id);
       if (!result) return interaction.editReply({ content: 'ℹ️ RoVer hat keine Synchronisierungsdaten zurückgegeben. Prüfe, ob das Mitglied verknüpft und die Freigabe aktiv ist.' });
       const actions = result.actions || {};
-      const ids = (values) => Array.isArray(values) && values.length ? values.slice(0, 15).map(id => /^\\d+$/.test(String(id)) ? '<@&' + id + '>' : String(id).slice(0, 80)).join(', ') : 'Keine';
+      const ids = (values) => Array.isArray(values) && values.length ? values.slice(0, 15).map(id => /^\d+$/.test(String(id)) ? '<@&' + id + '>' : String(id).slice(0, 80)).join(', ') : 'Keine';
       const lines = [
         '**Mitglied:** ' + target + ' (' + target.id + ')',
         '**Rollen verwalten möglich:** ' + (Boolean(actions.canManageRoles ?? actions.can_manage_roles) ? 'Ja' : 'Nein'),
