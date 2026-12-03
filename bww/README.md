@@ -59,9 +59,11 @@ Lege die benötigten Variablen in der für BWW vorgesehenen Datei `bww/.env` bez
 | `DISCORD_TOKEN` | Ja | Bot-Token des BWW-Discord-Bots |
 | `SUPABASE_URL` | Für Speicherung | URL des Supabase-Projekts |
 | `SUPABASE_SECRET_KEY` | Für Speicherung | Serverseitiger Supabase-Schlüssel mit Zugriff auf die benötigte Tabelle |
+| `ROVER_API_KEY` | Für RoVer | API-Key aus dem RoVer-Serverdashboard; wird nur serverseitig für authentifizierte RoVer-Abfragen verwendet |
 
 **Sicherheit:**
 - Tokens und Schlüssel niemals committen oder in Discord veröffentlichen.
+- `ROVER_API_KEY` ausschließlich in `bww/.env` oder als geheime Hoster-Umgebungsvariable hinterlegen.
 - Keine Supabase-Schlüssel mit privilegierten Rechten an Clients oder öffentliche Webseiten ausliefern.
 - Bei Verdacht auf Offenlegung betroffene Zugangsdaten im jeweiligen Anbieter erneuern.
 - Die Datei `.env` gehört nicht in Git.
@@ -104,6 +106,20 @@ Die wichtigsten Setup-Schritte:
 - `/setup-verify` – Verifizierungskanal und Verifizierungsrolle konfigurieren.
 - `/setup-status` – Statusnachricht in einem Textkanal erstellen.
 - `/setup-permission` – Rollen für unterstützte Commands freischalten.
+
+## Protokollierung und RoVer-API
+
+Mit `/setup-logs botkanal:#bww-bot-logs commandkanal:#bww-command-logs` werden zwei getrennte Protokollkanäle eingerichtet:
+
+- **Bot-Log:** Bot-Start, Serverbeitritte/-entfernungen, Discord-Verbindungsereignisse, Warnungen und Fehler.
+- **Command-/Feature-Log:** jeder ausgeführte Slash-Command mit Benutzer, Kanal und Command-Name. Freitextwerte und Anhänge werden aus Datenschutzgründen nicht protokolliert; IDs von Benutzern, Rollen und Kanälen sowie numerische Optionen bleiben sichtbar.
+- Beim ersten Einrichten und bei Änderungen am Slash-Command-Katalog veröffentlicht der Bot automatisch die vollständige Command-Liste mit Beschreibungen im Command-/Feature-Kanal.
+
+Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** und **Links einbetten**.
+
+### RoVer
+
+`ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. `/rover-lookup user:@Mitglied` fragt die RoVer-Verknüpfung im aktuellen Discord-Server ab. Der Command ist Administratoren vorbehalten. RoVer kann Daten nur bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Ein fehlender Key, ein ungültiger Key oder eine fehlende Datenschutzfreigabe wird als verständlicher Fehler angezeigt.
 
 ## Slash-Commands
 
