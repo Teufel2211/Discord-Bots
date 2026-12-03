@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     mode: 'online'
   },
   permissions: {},
+  logs: { botChannelId: '', commandChannelId: '', commandCatalogHash: '' },
   raidProtection: { enabled: false, joinThreshold: 6, windowSeconds: 12, minAccountAgeDays: 0, autoLockdown: true },
   unitRoster: { channelId: '', messageId: '' },
   selfRoles: { panels: {} }
@@ -59,6 +60,7 @@ function mergeSettings(value) {
     welcome: { ...DEFAULT_SETTINGS.welcome, ...(parsed.welcome || {}) },
     verify: { ...DEFAULT_SETTINGS.verify, ...(parsed.verify || {}) },
     status: { ...DEFAULT_SETTINGS.status, ...(parsed.status || {}) },
+    logs: { ...DEFAULT_SETTINGS.logs, ...(parsed.logs || {}) },
     permissions: parsed.permissions && typeof parsed.permissions === 'object' && !Array.isArray(parsed.permissions)
       ? Object.fromEntries(Object.entries(parsed.permissions).map(([key, roles]) => [
           key,
