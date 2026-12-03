@@ -1,6 +1,6 @@
 const { MessageFlags } = require('discord.js');
 const { supabaseRequest } = require('./database');
-const { embedV2 } = require('./embeds');
+const { sendEmbedWithPing } = require('./embedDelivery');
 
 const V2 = MessageFlags.IsComponentsV2;
 let running = false;
@@ -31,11 +31,7 @@ async function processScheduledEmbeds(client) {
           throw new Error('Zielkanal nicht verfügbar oder nicht textbasiert.');
         }
 
-        await channel.send({
-          components: [embedV2(entry.payload || {})],
-          flags: V2,
-          allowedMentions: { parse: [] }
-        });
+        await sendEmbedWithPing(channel, entry.payload || {});
 
         const sentAt = new Date();
         if (entry.schedule_type === 'recurring') {
