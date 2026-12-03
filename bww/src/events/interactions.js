@@ -179,7 +179,7 @@ module.exports = async (interaction, client) => {
     await saveGuildSettings(interaction.guildId, config, interaction.user.id);
     await logCommand(client, interaction, config);
     await publishCommandCatalog(client, interaction.guild, commands);
-    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
+    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Ab jetzt werden dort nur neue oder geänderte Slash-Commands als Update gemeldet.', ...EPHEMERAL });
   }
   if (command === 'rover-roblox-lookup') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
@@ -215,8 +215,8 @@ module.exports = async (interaction, client) => {
       const ids = (values) => Array.isArray(values) && values.length ? values.slice(0, 15).map(id => /^\\d+$/.test(String(id)) ? '<@&' + id + '>' : String(id).slice(0, 80)).join(', ') : 'Keine';
       const lines = [
         '**Mitglied:** ' + target + ' (' + target.id + ')',
-        '**Rollen verwalten möglich:** ' + (actions.canManageRoles ?? actions.can_manage_roles ? 'Ja' : 'Nein'),
-        '**Nickname verwalten möglich:** ' + (actions.canManageNicknames ?? actions.can_manage_nicknames ? 'Ja' : 'Nein'),
+        '**Rollen verwalten möglich:** ' + (Boolean(actions.canManageRoles ?? actions.can_manage_roles) ? 'Ja' : 'Nein'),
+        '**Nickname verwalten möglich:** ' + (Boolean(actions.canManageNicknames ?? actions.can_manage_nicknames) ? 'Ja' : 'Nein'),
         '**Hinzugefügte Rollen:** ' + ids(result.addedRoles || result.added_roles),
         '**Entfernte Rollen:** ' + ids(result.removedRoles || result.removed_roles),
         '**Nicht verwaltbare gebundene Rollen:** ' + ids(result.unmanageableBoundRoles || result.unmanageable_bound_roles),
@@ -236,7 +236,7 @@ module.exports = async (interaction, client) => {
       const linked = await lookupDiscordUser(interaction.guildId, target.id);
       if (!linked) return interaction.editReply({ content: 'ℹ️ Für ' + target + ' wurde über RoVer keine Roblox-Verknüpfung gefunden.' });
       const robloxId = linked.robloxId || linked.roblox_id || linked.robloxUserId || linked.roblox_user_id || linked.id || '';
-      const username = linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
+      const username = linked.cachedUsername || linked.cached_username || linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
       if (!robloxId && username === 'Unbekannt') return interaction.editReply({ content: 'ℹ️ RoVer hat keine verwertbaren Roblox-Kontodaten zurückgegeben. Prüfe die Datenschutzfreigabe des Mitglieds.' });
       const details = ['**Discord:** ' + target.tag + ' (' + target.id + ')', '**Roblox:** ' + String(username).slice(0, 100), robloxId ? '**Roblox-ID:** ' + String(robloxId).slice(0, 40) : null].filter(Boolean).join('\n');
       return interaction.editReply({ content: '## RoVer-Verknüpfung\n' + details + '\n\n-# RoVer-Daten werden nur angezeigt, wenn das Mitglied den Zugriff für diesen Server bzw. Bots freigegeben hat.' });
