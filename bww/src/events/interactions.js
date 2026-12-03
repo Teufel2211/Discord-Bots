@@ -191,14 +191,14 @@ module.exports = async (interaction, client) => {
       const result = await lookupRobloxUser(interaction.guildId, robloxId);
       const linkedUsers = result?.discordUsers || result?.discord_users || [];
       if (!result || !linkedUsers.length) return interaction.editReply({ content: 'ℹ️ Für die Roblox-ID **' + robloxId + '** wurde in diesem Server keine freigegebene Discord-Verknüpfung gefunden.' });
-      const lines = linkedUsers.slice(0, 15).map(member => {
+      const lines = linkedUsers.slice(0, 10).map(member => {
         const user = member.user || member;
         const id = user.id || member.id || 'unbekannt';
         const tag = user.username || user.global_name || 'Unbekannt';
-        const nick = member.nick ? ' · Nickname: ' + String(member.nick).slice(0, 60) : '';
-        return '• <@' + id + '> — **' + String(tag).slice(0, 80) + '** (' + id + ')' + nick;
+        const nick = member.nick ? ' · Nickname: ' + String(member.nick).slice(0, 40) : '';
+        return '• <@' + id + '> — **' + String(tag).slice(0, 50) + '** (' + id + ')' + nick;
       });
-      return interaction.editReply({ content: '## RoVer: Roblox → Discord\n**Roblox-ID:** ' + robloxId + '\n**Verknüpfte Discord-Konten:** ' + linkedUsers.length + '\n' + lines.join('\n') + (linkedUsers.length > 15 ? '\n… und ' + (linkedUsers.length - 15) + ' weitere.' : '') });
+      return interaction.editReply({ content: '## RoVer: Roblox → Discord\n**Roblox-ID:** ' + robloxId + '\n**Verknüpfte Discord-Konten:** ' + linkedUsers.length + '\n' + lines.join('\n') + (linkedUsers.length > 10 ? '\n… und ' + (linkedUsers.length - 10) + ' weitere.' : '') });
     } catch (error) {
       return interaction.editReply({ content: '❌ RoVer-Abfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
     }
