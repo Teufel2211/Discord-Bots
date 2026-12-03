@@ -228,12 +228,16 @@ Teilnehmer können über die Schaltflächen teilnehmen oder ihre Teilnahme zurü
 
 Giveaways werden weiterhin lokal in `bww/config/giveaways.json` geführt, zusätzlich aber in den vorhandenen Supabase-Tabellen gespiegelt. Teilnahmen, Gewinner und Ziehungen werden dort gespeichert. Das Ereignisprotokoll liegt in `bww_giveaway_audit_events`. Bei einem Neustart prüft der Scheduler aktive Giveaways und beendet abgelaufene Verlosungen.
 
-### Bot-Profil und Presence
+### Festes Bot-Profil
 
-Mit `/bot-status` können Serveradministratoren den globalen Discord-Bot-Status einstellen. Unterstützt werden Online, Abwesend, Nicht stören und Unsichtbar sowie die Aktivitätstypen Spielt, Hört, Schaut, Tritt an und Custom Status. Der Anzeigetext kann frei gewählt werden; beim Custom Status ist zusätzlich ein Emoji möglich. Die Einstellung wird in `bww/config/presence.json` gespeichert und nach einem Neustart automatisch wiederhergestellt. Da Discord nur eine Presence pro Bot-Konto erlaubt, gilt die Änderung global auf allen Servern.
+Die offizielle Profilbeschreibung des Bots ist fest vorgegeben und wird nicht über Slash-Commands verändert:
 
-Beispiel: `/bot-status status:Online typ:Custom Status text:Im Dienst emoji:🪖`
+Offizieller Bot der Bundeswehr Waldstädt  
+Dieser Bot wird von **KataBump** gehostet.  
+Verantwortlich für den Bot: **steven2211**  
+Discord: https://discord.gg/ykH3db2Z2H
 
+Discord stellt die Profilbeschreibung („Über mich“) in den Einstellungen der Discord Developer Portal-Anwendung bereit. Sie kann nicht über die normale Bot-API gesetzt werden und muss dort einmalig manuell eingetragen werden. Der frühere Command `/bot-status` wurde entfernt.
 ## Status und Wartung
 
 | Command | Beschreibung |
