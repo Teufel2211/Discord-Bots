@@ -17,7 +17,7 @@ if (envResult.error && envResult.error.code !== 'ENOENT') {
   console.error('[BWW] Bot-.env konnte nicht geladen werden:', envResult.error.message);
 }
 console.log(`[BWW] Eigene .env: ${envResult.error ? 'nicht gefunden' : 'geladen'}`);
-const { Client, GatewayIntentBits, Partials, REST, Routes, Events, MessageFlags } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, REST, Routes, Events, MessageFlags, ActivityType } = require('discord.js');
 const { commands } = require('./commands');
 const welcome = require('./events/welcome');
 const { embedV2 } = require('./utils/embeds');
@@ -130,6 +130,12 @@ client.on('shardReconnecting', (shardId) => {
 
 client.once(Events.ClientReady, async (bot) => {
   logRuntimeMemory('Discord Ready');
+  // Feste offizielle Aktivität: unabhängig von Dashboard-Einstellungen und Commands.
+  bot.user.setPresence({
+    status: 'online',
+    activities: [{ name: 'Offizieller Bot der Bundeswehr Waldstädt', type: ActivityType.Playing }],
+  });
+  console.log('[BWW] Feste Bot-Aktivität gesetzt: Spielt Offizieller Bot der Bundeswehr Waldstädt');
   const rest = new REST({ version: '10' }).setToken(token);
   try {
     await rest.put(Routes.applicationCommands(bot.user.id), { body: commands });
