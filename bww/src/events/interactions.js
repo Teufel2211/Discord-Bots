@@ -162,7 +162,7 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
-  void logCommand(client, interaction, config);
+  if (command !== 'setup-logs') void logCommand(client, interaction, config);
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
     const botChannel = interaction.options.getChannel('botkanal', true);
@@ -177,6 +177,7 @@ module.exports = async (interaction, client) => {
     }
     config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id, commandCatalogHash: '' };
     await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    await logCommand(client, interaction, config);
     await publishCommandCatalog(client, interaction.guild, commands, true);
     return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
   }
