@@ -32,7 +32,6 @@ const { handleMemberJoin } = require('./utils/raidProtection');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
-const { applySavedPresence } = require('./utils/presence');
 
 const token = process.env.DISCORD_TOKEN || '';
 if (!token) {
@@ -131,7 +130,6 @@ client.on('shardReconnecting', (shardId) => {
 
 client.once(Events.ClientReady, async (bot) => {
   logRuntimeMemory('Discord Ready');
-  applySavedPresence(client);
   const rest = new REST({ version: '10' }).setToken(token);
   try {
     await rest.put(Routes.applicationCommands(bot.user.id), { body: commands });

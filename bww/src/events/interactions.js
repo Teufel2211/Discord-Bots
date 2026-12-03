@@ -13,7 +13,6 @@ const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
-const { setBotPresence } = require('../utils/presence');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -164,25 +163,6 @@ module.exports = async (interaction, client) => {
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
   if (command !== 'setup-logs') void logCommand(client, interaction, config);
-  if (command === 'bot-status') {
-    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen den globalen Bot-Status ändern.', ...EPHEMERAL });
-    const status = interaction.options.getString('status', true);
-    const type = interaction.options.getString('typ', true);
-    const text = interaction.options.getString('text', true).trim();
-    const emoji = interaction.options.getString('emoji')?.trim() || '';
-    if (!text || text.length > 128) return interaction.reply({ content: '❌ Der Anzeigetext muss zwischen 1 und 128 Zeichen lang sein.', ...EPHEMERAL });
-    if (emoji.length > 64) return interaction.reply({ content: '❌ Das Emoji ist zu lang.', ...EPHEMERAL });
-    if (type !== 'custom' && emoji) return interaction.reply({ content: '❌ Ein Emoji kann nur beim Typ „Custom Status“ gesetzt werden.', ...EPHEMERAL });
-    try {
-      await setBotPresence(client, { status, type, text, emoji });
-      const typeLabels = { playing: 'Spielt', listening: 'Hört', watching: 'Schaut', custom: 'Custom Status', competing: 'Tritt an' };
-      const statusLabels = { online: 'Online', idle: 'Abwesend', dnd: 'Nicht stören', invisible: 'Unsichtbar' };
-      return interaction.reply({ content: '✅ Globaler Bot-Status gespeichert.\n**Status:** ' + statusLabels[status] + '\n**Aktivität:** ' + typeLabels[type] + '\n**Text:** ' + (emoji ? emoji + ' ' : '') + text + '\n\nDie Einstellung bleibt nach einem Neustart erhalten.', ...EPHEMERAL });
-    } catch (error) {
-      console.error('[BWW Presence] Status konnte nicht gesetzt werden:', error);
-      return interaction.reply({ content: '❌ Bot-Status konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 300), ...EPHEMERAL });
-    }
-  }
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
     const botChannel = interaction.options.getChannel('botkanal', true);
