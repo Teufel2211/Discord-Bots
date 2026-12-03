@@ -51,7 +51,7 @@ async function processAction(client, action) {
       return;
     case 'dm_thread': {
       const user = await client.users.fetch(p.user_id);
-      await openDmThread(guild.id, action.created_by, user, p.content);
+      await openDmThread(guild.id, action.created_by, user, p.content, p.max_replies ?? 5);
       return;
     }
     case 'dm_send': {
