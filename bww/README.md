@@ -115,13 +115,13 @@ Mit `/setup-logs botkanal:#bww-bot-logs commandkanal:#bww-command-logs` werden z
 
 - **Bot-Log:** Bot-Start, Serverbeitritte/-entfernungen, Discord-Verbindungsereignisse, Warnungen und Fehler.
 - **Command-/Feature-Log:** jeder ausgeführte Slash-Command mit Benutzer, Kanal und Command-Name. Freitextwerte und Anhänge werden aus Datenschutzgründen nicht protokolliert; IDs von Benutzern, Rollen und Kanälen sowie numerische Optionen bleiben sichtbar.
-- Beim ersten Einrichten und bei Änderungen am Slash-Command-Katalog veröffentlicht der Bot automatisch die vollständige Command-Liste mit Beschreibungen im Command-/Feature-Kanal.
+- Bei Änderungen am Slash-Command-Katalog veröffentlicht der Bot nur neu hinzugefügte oder geänderte Commands im Command-/Feature-Kanal. Unveränderte Commands werden nicht erneut gesendet.
 
 Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** und **Links einbetten**.
 
 ### RoVer
 
-`ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. `/rover-lookup user:@Mitglied` fragt die RoVer-Verknüpfung im aktuellen Discord-Server ab. Der Command ist Administratoren vorbehalten. RoVer kann Daten nur bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Ein fehlender Key, ein ungültiger Key oder eine fehlende Datenschutzfreigabe wird als verständlicher Fehler angezeigt.
+`ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. Alle RoVer-Befehle sind Administratoren vorbehalten und verwenden ausschließlich den aktuellen Discord-Server als Geltungsbereich.\n\n- `/rover-lookup user:@Mitglied` – Discord-Mitglied zu Roblox-Konto auflösen (Roblox-ID und gecachten Benutzernamen).\n- `/rover-roblox-lookup roblox_id:123456` – zu einer Roblox-ID alle im Server freigegebenen Discord-Verknüpfungen anzeigen.\n- `/rover-sync user:@Mitglied` – RoVer-Rollen und Nickname für ein Mitglied erneut synchronisieren; zeigt hinzugefügte, entfernte, nicht verwaltbare und fehlgeschlagene Rollen.\n\nDie RoVer-API kann nur Daten bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Die Synchronisierung führt RoVer selbst aus und richtet sich nach den dort eingerichteten Role-Bindings und Nickname-Regeln. Ein fehlender Key, ein ungültiger Key, fehlende Freigaben und Rate-Limits werden als verständliche Fehler angezeigt.
 
 ## Slash-Commands
 
@@ -228,7 +228,13 @@ Teilnehmer können über die Schaltflächen teilnehmen oder ihre Teilnahme zurü
 
 Giveaways werden weiterhin lokal in `bww/config/giveaways.json` geführt, zusätzlich aber in den vorhandenen Supabase-Tabellen gespiegelt. Teilnahmen, Gewinner und Ziehungen werden dort gespeichert. Das Ereignisprotokoll liegt in `bww_giveaway_audit_events`. Bei einem Neustart prüft der Scheduler aktive Giveaways und beendet abgelaufene Verlosungen.
 
-### Status und Wartung
+### Bot-Profil und Presence
+
+Mit `/bot-status` können Serveradministratoren den globalen Discord-Bot-Status einstellen. Unterstützt werden Online, Abwesend, Nicht stören und Unsichtbar sowie die Aktivitätstypen Spielt, Hört, Schaut, Tritt an und Custom Status. Der Anzeigetext kann frei gewählt werden; beim Custom Status ist zusätzlich ein Emoji möglich. Die Einstellung wird in `bww/config/presence.json` gespeichert und nach einem Neustart automatisch wiederhergestellt. Da Discord nur eine Presence pro Bot-Konto erlaubt, gilt die Änderung global auf allen Servern.
+
+Beispiel: `/bot-status status:Online typ:Custom Status text:Im Dienst emoji:🪖`
+
+## Status und Wartung
 
 | Command | Beschreibung |
 |---|---|

@@ -1,7 +1,7 @@
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
-const { lookupDiscordUser } = require('../utils/rover');
+const { lookupDiscordUser, lookupRobloxUser, syncDiscordUser } = require('../utils/rover');
 const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../utils/database');
 const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
@@ -13,6 +13,7 @@ const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
+const { setBotPresence } = require('../utils/presence');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -163,6 +164,25 @@ module.exports = async (interaction, client) => {
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
   if (command !== 'setup-logs') void logCommand(client, interaction, config);
+  if (command === 'bot-status') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen den globalen Bot-Status ändern.', ...EPHEMERAL });
+    const status = interaction.options.getString('status', true);
+    const type = interaction.options.getString('typ', true);
+    const text = interaction.options.getString('text', true).trim();
+    const emoji = interaction.options.getString('emoji')?.trim() || '';
+    if (!text || text.length > 128) return interaction.reply({ content: '❌ Der Anzeigetext muss zwischen 1 und 128 Zeichen lang sein.', ...EPHEMERAL });
+    if (emoji.length > 64) return interaction.reply({ content: '❌ Das Emoji ist zu lang.', ...EPHEMERAL });
+    if (type !== 'custom' && emoji) return interaction.reply({ content: '❌ Ein Emoji kann nur beim Typ „Custom Status“ gesetzt werden.', ...EPHEMERAL });
+    try {
+      await setBotPresence(client, { status, type, text, emoji });
+      const typeLabels = { playing: 'Spielt', listening: 'Hört', watching: 'Schaut', custom: 'Custom Status', competing: 'Tritt an' };
+      const statusLabels = { online: 'Online', idle: 'Abwesend', dnd: 'Nicht stören', invisible: 'Unsichtbar' };
+      return interaction.reply({ content: '✅ Globaler Bot-Status gespeichert.\n**Status:** ' + statusLabels[status] + '\n**Aktivität:** ' + typeLabels[type] + '\n**Text:** ' + (emoji ? emoji + ' ' : '') + text + '\n\nDie Einstellung bleibt nach einem Neustart erhalten.', ...EPHEMERAL });
+    } catch (error) {
+      console.error('[BWW Presence] Status konnte nicht gesetzt werden:', error);
+      return interaction.reply({ content: '❌ Bot-Status konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 300), ...EPHEMERAL });
+    }
+  }
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
     const botChannel = interaction.options.getChannel('botkanal', true);
@@ -175,11 +195,57 @@ module.exports = async (interaction, client) => {
         return interaction.reply({ content: '❌ In ' + channel + ' fehlen mir Kanal ansehen, Nachrichten senden oder Links einbetten.', ...EPHEMERAL });
       }
     }
-    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id, commandCatalogHash: '' };
+    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id };
     await saveGuildSettings(interaction.guildId, config, interaction.user.id);
     await logCommand(client, interaction, config);
-    await publishCommandCatalog(client, interaction.guild, commands, true);
-    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
+    await publishCommandCatalog(client, interaction.guild, commands);
+    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Ab jetzt werden dort nur neue oder geänderte Slash-Commands als Update gemeldet.', ...EPHEMERAL });
+  }
+  if (command === 'rover-roblox-lookup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const robloxId = interaction.options.getString('roblox_id', true).trim();
+    if (!/^\d{1,20}$/.test(robloxId)) return interaction.reply({ content: '❌ Bitte eine gültige numerische Roblox-ID angeben.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const result = await lookupRobloxUser(interaction.guildId, robloxId);
+      const linkedUsers = result?.discordUsers || result?.discord_users || [];
+      if (!result || !linkedUsers.length) return interaction.editReply({ content: 'ℹ️ Für die Roblox-ID **' + robloxId + '** wurde in diesem Server keine freigegebene Discord-Verknüpfung gefunden.' });
+      const lines = linkedUsers.slice(0, 10).map(member => {
+        const user = member.user || member;
+        const id = user.id || member.id || 'unbekannt';
+        const tag = user.username || user.global_name || 'Unbekannt';
+        const nick = member.nick ? ' · Nickname: ' + String(member.nick).slice(0, 40) : '';
+        return '• <@' + id + '> — **' + String(tag).slice(0, 50) + '** (' + id + ')' + nick;
+      });
+      return interaction.editReply({ content: '## RoVer: Roblox → Discord\n**Roblox-ID:** ' + robloxId + '\n**Verknüpfte Discord-Konten:** ' + linkedUsers.length + '\n' + lines.join('\n') + (linkedUsers.length > 10 ? '\n… und ' + (linkedUsers.length - 10) + ' weitere.' : '') });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Abfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
+  if (command === 'rover-sync') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Synchronisierungen starten.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const target = interaction.options.getUser('user', true);
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const result = await syncDiscordUser(interaction.guildId, target.id);
+      if (!result) return interaction.editReply({ content: 'ℹ️ RoVer hat keine Synchronisierungsdaten zurückgegeben. Prüfe, ob das Mitglied verknüpft und die Freigabe aktiv ist.' });
+      const actions = result.actions || {};
+      const ids = (values) => Array.isArray(values) && values.length ? values.slice(0, 15).map(id => /^\d+$/.test(String(id)) ? '<@&' + id + '>' : String(id).slice(0, 80)).join(', ') : 'Keine';
+      const lines = [
+        '**Mitglied:** ' + target + ' (' + target.id + ')',
+        '**Rollen verwalten möglich:** ' + (Boolean(actions.canManageRoles ?? actions.can_manage_roles) ? 'Ja' : 'Nein'),
+        '**Nickname verwalten möglich:** ' + (Boolean(actions.canManageNicknames ?? actions.can_manage_nicknames) ? 'Ja' : 'Nein'),
+        '**Hinzugefügte Rollen:** ' + ids(result.addedRoles || result.added_roles),
+        '**Entfernte Rollen:** ' + ids(result.removedRoles || result.removed_roles),
+        '**Nicht verwaltbare gebundene Rollen:** ' + ids(result.unmanageableBoundRoles || result.unmanageable_bound_roles),
+        '**Fehlgeschlagene Rollen:** ' + ids(result.failedRoles || result.failed_roles)
+      ];
+      return interaction.editReply({ content: '## RoVer-Synchronisierung abgeschlossen\n' + lines.join('\n') });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Synchronisierung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
   }
   if (command === 'rover-lookup') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
@@ -190,7 +256,7 @@ module.exports = async (interaction, client) => {
       const linked = await lookupDiscordUser(interaction.guildId, target.id);
       if (!linked) return interaction.editReply({ content: 'ℹ️ Für ' + target + ' wurde über RoVer keine Roblox-Verknüpfung gefunden.' });
       const robloxId = linked.robloxId || linked.roblox_id || linked.robloxUserId || linked.roblox_user_id || linked.id || '';
-      const username = linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
+      const username = linked.cachedUsername || linked.cached_username || linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
       if (!robloxId && username === 'Unbekannt') return interaction.editReply({ content: 'ℹ️ RoVer hat keine verwertbaren Roblox-Kontodaten zurückgegeben. Prüfe die Datenschutzfreigabe des Mitglieds.' });
       const details = ['**Discord:** ' + target.tag + ' (' + target.id + ')', '**Roblox:** ' + String(username).slice(0, 100), robloxId ? '**Roblox-ID:** ' + String(robloxId).slice(0, 40) : null].filter(Boolean).join('\n');
       return interaction.editReply({ content: '## RoVer-Verknüpfung\n' + details + '\n\n-# RoVer-Daten werden nur angezeigt, wenn das Mitglied den Zugriff für diesen Server bzw. Bots freigegeben hat.' });

@@ -8,19 +8,18 @@ class RoverApiError extends Error {
   }
 }
 
-async function lookupDiscordUser(guildId, discordUserId) {
+async function roverRequest(path, method = 'GET') {
   const apiKey = String(process.env.ROVER_API_KEY || '').trim();
   if (!apiKey) throw new RoverApiError('ROVER_API_KEY ist in bww/.env nicht gesetzt.');
 
-  const url = ROVER_API_BASE + '/guilds/' + encodeURIComponent(guildId) +
-    '/discord-to-roblox/' + encodeURIComponent(discordUserId);
   let response;
   try {
-    response = await fetch(url, {
-      method: 'GET',
+    response = await fetch(ROVER_API_BASE + path, {
+      method,
       headers: {
         Authorization: 'Bearer ' + apiKey,
-        Accept: 'application/json'
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
       },
       signal: AbortSignal.timeout(10_000)
     });
@@ -41,10 +40,30 @@ async function lookupDiscordUser(guildId, discordUserId) {
     if (response.status === 401 || response.status === 403) {
       throw new RoverApiError('RoVer hat den API-Key oder den Zugriff abgelehnt (' + response.status + '). Prüfe API-Key, Serverzuordnung und Datenschutzfreigabe.');
     }
+    if (response.status === 429) {
+      throw new RoverApiError('RoVer hat das Rate-Limit erreicht. Bitte später erneut versuchen.', 429);
+    }
     throw new RoverApiError('RoVer API antwortete mit ' + response.status + ': ' + String(details).slice(0, 250), response.status);
   }
-  if (!data || typeof data !== 'object') throw new RoverApiError('RoVer lieferte eine ungültige Antwort.');
+  if (data !== null && typeof data !== 'object') throw new RoverApiError('RoVer lieferte eine ungültige Antwort.');
+  return data;
+}
+
+async function lookupDiscordUser(guildId, discordUserId) {
+  const data = await roverRequest('/guilds/' + encodeURIComponent(guildId) +
+    '/discord-to-roblox/' + encodeURIComponent(discordUserId));
   return Array.isArray(data) ? (data[0] || null) : data;
 }
 
-module.exports = { lookupDiscordUser, RoverApiError };
+async function lookupRobloxUser(guildId, robloxUserId) {
+  const data = await roverRequest('/guilds/' + encodeURIComponent(guildId) +
+    '/roblox-to-discord/' + encodeURIComponent(robloxUserId));
+  return Array.isArray(data) ? (data[0] || null) : data;
+}
+
+async function syncDiscordUser(guildId, discordUserId) {
+  return roverRequest('/guilds/' + encodeURIComponent(guildId) +
+    '/update/' + encodeURIComponent(discordUserId), 'POST');
+}
+
+module.exports = { lookupDiscordUser, lookupRobloxUser, syncDiscordUser, RoverApiError };
