@@ -1,8 +1,5 @@
-const { MessageFlags } = require('discord.js');
 const { supabaseRequest } = require('./database');
 const { sendEmbedWithPing } = require('./embedDelivery');
-
-const V2 = MessageFlags.IsComponentsV2;
 let running = false;
 
 async function processScheduledEmbeds(client) {
