@@ -228,7 +228,13 @@ Teilnehmer können über die Schaltflächen teilnehmen oder ihre Teilnahme zurü
 
 Giveaways werden weiterhin lokal in `bww/config/giveaways.json` geführt, zusätzlich aber in den vorhandenen Supabase-Tabellen gespiegelt. Teilnahmen, Gewinner und Ziehungen werden dort gespeichert. Das Ereignisprotokoll liegt in `bww_giveaway_audit_events`. Bei einem Neustart prüft der Scheduler aktive Giveaways und beendet abgelaufene Verlosungen.
 
-### Status und Wartung
+### Bot-Profil und Presence
+
+Mit `/bot-status` können Serveradministratoren den globalen Discord-Bot-Status einstellen. Unterstützt werden Online, Abwesend, Nicht stören und Unsichtbar sowie die Aktivitätstypen Spielt, Hört, Schaut, Tritt an und Custom Status. Der Anzeigetext kann frei gewählt werden; beim Custom Status ist zusätzlich ein Emoji möglich. Die Einstellung wird in `bww/config/presence.json` gespeichert und nach einem Neustart automatisch wiederhergestellt. Da Discord nur eine Presence pro Bot-Konto erlaubt, gilt die Änderung global auf allen Servern.
+
+Beispiel: `/bot-status status:Online typ:Custom Status text:Im Dienst emoji:🪖`
+
+## Status und Wartung
 
 | Command | Beschreibung |
 |---|---|
