@@ -117,6 +117,12 @@ const commands = [
   { name: 'rover-lookup', description: 'Sucht die mit RoVer verknüpfte Roblox-Identität eines Mitglieds.', options: [
     { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Verknüpfung geprüft wird', type: 6, required: true }
   ]},
+  { name: 'rover-roblox-lookup', description: 'Findet Discord-Mitglieder zu einer Roblox-ID über RoVer.', options: [
+    { name: 'roblox_id', description: 'Numerische Roblox-Benutzer-ID', type: 3, required: true }
+  ]},
+  { name: 'rover-sync', description: 'Lässt RoVer Rollen und Nickname eines Mitglieds erneut synchronisieren.', options: [
+    { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Daten synchronisiert werden', type: 6, required: true }
+  ]},
   { name: 'setup-welcome', description: 'Welcome-System konfigurieren.', options: [
     { name: 'channel', description: 'Welcome-Channel', type: 7, required: true, channel_types: [0] },
     { name: 'text', description: 'Welcome-Text; Platzhalter siehe /setup', type: 3, required: true },
