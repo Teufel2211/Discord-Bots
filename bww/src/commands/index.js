@@ -172,7 +172,11 @@ const commands = [
   { name: 'raid-entsperren', description: 'Hebt den aktiven Raid-Lockdown wieder auf.' },
   { name: 'dm-senden', description: 'Sendet einem Nutzer eine DM über den Bot und leitet Antworten weiter.', options: [
     { name: 'user', description: 'Empfänger der DM', type: 6, required: true },
-    { name: 'nachricht', description: 'Nachricht an den Empfänger', type: 3, required: true }
+    { name: 'nachricht', description: 'Nachricht an den Empfänger', type: 3, required: true },
+    { name: 'antwortlimit', description: 'Maximale Antworten des Nutzers (0 = unbegrenzt, Standard: 5)', type: 4, required: false, min_value: 0, max_value: 1000 }
+  ]},
+  { name: 'dm-stoppen', description: 'Beendet einen laufenden DM-Dialog sofort.', options: [
+    { name: 'id', description: 'Dialog-ID aus /dm-senden', type: 3, required: true }
   ]},
   { name: 'personalakte', description: 'Zeigt die digitale Personalakte eines Soldaten.', options: [
     { name: 'user', description: 'Soldat', type: 6, required: true }
