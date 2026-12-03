@@ -15,6 +15,10 @@ const bots = [
   { name: 'SC', entry: 'servercore/start.js' }
 ];
 
+// The legacy VC worker was removed. Keep this explicit log marker so hosts
+// running an older tracked supervisor receive a detectable start-all.js update.
+console.log('[START-ALL] VC-Bot deaktiviert; gestartet werden nur BWW, TTV und SC.');
+
 const children = new Map();
 const restarting = new Set();
 const restartAttempts = new Map();
