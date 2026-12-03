@@ -11,7 +11,7 @@ const { saveDiscordAttachment } = require('../utils/recurringImages');
 const { handleUnitCommand, listUnits } = require('../utils/units');
 const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
-const { openDmThread } = require('../utils/dmRelay');
+const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
@@ -533,9 +533,22 @@ module.exports = async (interaction, client) => {
   if (command === 'dm-senden') {
     const recipient = interaction.options.getUser('user', true);
     const message = interaction.options.getString('nachricht', true);
+    const replyLimit = interaction.options.getInteger('antwortlimit') ?? 5;
     if (recipient.bot || recipient.id === interaction.user.id) return interaction.reply({ content: '❌ Bitte wähle einen anderen Nutzer (keinen Bot).', ...EPHEMERAL });
-    const id = await openDmThread(interaction.guildId, interaction.user.id, recipient, message);
-    return interaction.reply({ content: '✅ DM an <@' + recipient.id + '> gesendet. Antworten werden dir per DM weitergeleitet. Dialog-ID: `' + id + '`', ...EPHEMERAL });
+    const id = await openDmThread(interaction.guildId, interaction.user.id, recipient, message, replyLimit);
+    const limitText = replyLimit === 0 ? 'unbegrenzt' : String(replyLimit);
+    return interaction.reply({ content: '✅ DM an <@' + recipient.id + '> gesendet. Antwortlimit: **' + limitText + '**. Antworten werden dir per DM weitergeleitet. Dialog-ID: `' + id + '`', ...EPHEMERAL });
+  }
+  if (command === 'dm-stoppen') {
+    const id = interaction.options.getString('id', true).trim();
+    const thread = await closeDmThread(interaction.guildId, id);
+    if (!thread) return interaction.reply({ content: 'ℹ️ Kein offener DM-Dialog mit dieser ID gefunden.', ...EPHEMERAL });
+    const recipient = await interaction.client.users.fetch(thread.recipient_id).catch(() => null);
+    const requester = await interaction.client.users.fetch(thread.requester_id).catch(() => null);
+    const notice = '🔒 Dieser DM-Dialog wurde von einem Mitarbeiter beendet. Weitere Nachrichten werden nicht mehr weitergeleitet.';
+    await recipient?.send({ content: notice, allowedMentions: { parse: [] } }).catch(() => {});
+    await requester?.send({ content: '🔒 Der DM-Dialog mit <@' + thread.recipient_id + '> wurde beendet.', allowedMentions: { parse: [] } }).catch(() => {});
+    return interaction.reply({ content: '🛑 DM-Dialog `' + id + '` wurde sofort beendet. Weitere Antworten werden nicht mehr weitergeleitet.', ...EPHEMERAL });
   }
   if (command === 'personalakte' || command === 'personalakte-setzen' || command === 'personalakte-befordern' || command === 'personalakte-verwarnen' || command === 'personalakte-aktivitaet') {
     const target = interaction.options.getUser('user', true);
