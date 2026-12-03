@@ -77,28 +77,74 @@ async function logCommand(client, interaction, settings) {
   await sendLog(client, interaction.guildId, channelId, embed);
 }
 
-async function publishCommandCatalog(client, guild, commands, force = false) {
+function commandSnapshot(commands) {
+  return Object.fromEntries((commands || []).map((command) => [
+    command.name,
+    crypto.createHash('sha256').update(JSON.stringify(command)).digest('hex')
+  ]));
+}
+
+function commandUpdateLines(command, status) {
+  const lines = [
+    (status === 'new' ? '🆕 **NEU: /' : '🛠️ **AKTUALISIERT: /') + command.name + '**',
+    '  ' + (command.description || 'Keine Beschreibung')
+  ];
+  for (const option of command.options || []) {
+    lines.push('  • `' + option.name + '` — ' + (option.description || 'Option'));
+  }
+  return lines;
+}
+
+async function publishCommandCatalog(client, guild, commands) {
   if (!guild) return false;
   const settings = await getGuildSettings(guild.id).catch(() => null);
   const channelId = settings?.logs?.commandChannelId;
   if (!channelId) return false;
-  const hash = crypto.createHash('sha256').update(JSON.stringify(commands)).digest('hex');
-  if (!force && settings.logs.commandCatalogHash === hash) return false;
 
   const channel = await fetchLogChannel(client, channelId);
   if (!channel) return false;
-  const lines = (commands || []).flatMap(command => [
-    '**/' + command.name + '** — ' + (command.description || 'Keine Beschreibung'),
-    ...(command.options || []).map(option => '  • `' + option.name + '` — ' + (option.description || 'Option'))
-  ]);
+
+  const nextSnapshot = commandSnapshot(commands);
+  const previousSnapshot = settings.logs.commandCatalogSnapshot;
+  const hasBaseline = previousSnapshot && typeof previousSnapshot === 'object' && !Array.isArray(previousSnapshot);
+
+  // Beim ersten Start bzw. beim erstmaligen Einrichten wird nur ein stiller
+  // Ausgangsstand gespeichert. So wird nicht der komplette Command-Katalog gespammt.
+  if (!hasBaseline) {
+    settings.logs.commandCatalogSnapshot = nextSnapshot;
+    settings.logs.commandCatalogHash = crypto.createHash('sha256').update(JSON.stringify(commands || [])).digest('hex');
+    await saveGuildSettings(guild.id, settings, client.user?.id || null);
+    return false;
+  }
+
+  const added = [];
+  const updated = [];
+  for (const command of commands || []) {
+    const previousHash = previousSnapshot[command.name];
+    const currentHash = nextSnapshot[command.name];
+    if (!previousHash) added.push(command);
+    else if (previousHash !== currentHash) updated.push(command);
+  }
+
+  if (!added.length && !updated.length) {
+    settings.logs.commandCatalogSnapshot = nextSnapshot;
+    settings.logs.commandCatalogHash = crypto.createHash('sha256').update(JSON.stringify(commands || [])).digest('hex');
+    await saveGuildSettings(guild.id, settings, client.user?.id || null);
+    return false;
+  }
+
+  const lines = [
+    ...added.flatMap(command => commandUpdateLines(command, 'new')),
+    ...updated.flatMap(command => commandUpdateLines(command, 'updated'))
+  ];
   const chunks = [];
   let current = '';
   for (const line of lines) {
-    if (current && (current.length + line.length + 1 > 3800)) {
+    if (current && current.length + line.length + 1 > 3800) {
       chunks.push(current);
       current = '';
     }
-    current += (current ? '\n' : '') + line;
+    current += (current ? '\\n' : '') + line;
   }
   if (current) chunks.push(current);
 
@@ -106,17 +152,18 @@ async function publishCommandCatalog(client, guild, commands, force = false) {
     for (let i = 0; i < chunks.length; i++) {
       const embed = new EmbedBuilder()
         .setColor(COLORS.success)
-        .setTitle(i === 0 ? 'BWW Command-Katalog · Feature-Update' : 'BWW Command-Katalog · Fortsetzung')
+        .setTitle('BWW Command-Updates' + (chunks.length > 1 ? ' · Teil ' + (i + 1) + '/' + chunks.length : ''))
         .setDescription(chunks[i])
-        .setFooter({ text: 'Aktueller Slash-Command-Stand · Teil ' + (i + 1) + '/' + chunks.length })
+        .setFooter({ text: added.length + ' neue · ' + updated.length + ' aktualisierte Commands' })
         .setTimestamp();
       await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     }
-    settings.logs.commandCatalogHash = hash;
+    settings.logs.commandCatalogSnapshot = nextSnapshot;
+    settings.logs.commandCatalogHash = crypto.createHash('sha256').update(JSON.stringify(commands || [])).digest('hex');
     await saveGuildSettings(guild.id, settings, client.user?.id || null);
     return true;
   } catch (error) {
-    console.warn('[BWW Audit] Command-Katalog konnte nicht veröffentlicht werden:', error?.message || error);
+    console.warn('[BWW Audit] Command-Updates konnten nicht veröffentlicht werden:', error?.message || error);
     return false;
   }
 }
