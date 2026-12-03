@@ -24,6 +24,7 @@ const { embedV2 } = require('./utils/embeds');
 const interactions = require('./events/interactions');
 const { startGiveawayLoop } = require('./utils/giveaway');
 const { startRecurringMessageLoop } = require('./utils/recurring');
+const { startScheduledEmbedLoop } = require('./utils/scheduledEmbeds');
 const { updateStatusMessage, ensureStatusMessage, formatUptime } = require('./utils/status');
 const { getGuildSettings, getRealtimeClient, syncBotStatus, syncGuilds, markOffline } = require('./utils/database');
 const { processDashboardActions } = require('./utils/dashboardActions');
@@ -124,6 +125,7 @@ client.once(Events.ClientReady, async (bot) => {
 
   startGiveawayLoop(client);
   startRecurringMessageLoop(client);
+  startScheduledEmbedLoop(client);
   const syncDashboardStatus = () => syncBotStatus(client, 'online').catch((err) => console.error('[BWW Dashboard] Status-Sync fehlgeschlagen:', err.message));
   const syncGuildMetadata = () => syncGuilds(client).catch((err) => console.error('[BWW Dashboard] Serverdaten-Sync fehlgeschlagen:', err.message));
   await Promise.all([syncDashboardStatus(), syncGuildMetadata()]);
