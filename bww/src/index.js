@@ -31,6 +31,7 @@ const { processDashboardActions } = require('./utils/dashboardActions');
 const { handleMemberJoin } = require('./utils/raidProtection');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
+const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
 
 const token = process.env.DISCORD_TOKEN || '';
 if (!token) {
@@ -104,11 +105,26 @@ const client = new Client({
 });
 
 console.log('[BWW] Discord-Client initialisiert.');
-client.on('error', (error) => console.error('[BWW DISCORD ERROR]', error?.stack || error));
-client.on('shardError', (error, shardId) => console.error('[BWW SHARD ERROR]', shardId, error?.stack || error));
-client.on('shardDisconnect', (event, shardId) => console.warn('[BWW SHARD DISCONNECT]', shardId, event?.code, event?.reason || ''));
-client.on('warn', (warning) => console.warn('[BWW DISCORD WARNING]', warning));
-client.on('shardReconnecting', (shardId) => console.warn('[BWW SHARD RECONNECTING]', shardId));
+client.on('error', (error) => {
+  console.error('[BWW DISCORD ERROR]', error?.stack || error);
+  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Client-Fehler', error?.message || String(error), 'error');
+});
+client.on('shardError', (error, shardId) => {
+  console.error('[BWW SHARD ERROR]', shardId, error?.stack || error);
+  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Shard-Fehler', 'Shard ' + shardId + ': ' + (error?.message || String(error)), 'error');
+});
+client.on('shardDisconnect', (event, shardId) => {
+  console.warn('[BWW SHARD DISCONNECT]', shardId, event?.code, event?.reason || '');
+  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Verbindung getrennt', 'Shard ' + shardId + ' · Code ' + (event?.code || 'unbekannt') + ' · ' + (event?.reason || 'Keine Angabe'), 'warning');
+});
+client.on('warn', (warning) => {
+  console.warn('[BWW DISCORD WARNING]', warning);
+  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Warnung', String(warning).slice(0, 3500), 'warning');
+});
+client.on('shardReconnecting', (shardId) => {
+  console.warn('[BWW SHARD RECONNECTING]', shardId);
+  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Reconnect', 'Shard ' + shardId + ' versucht die Verbindung wiederherzustellen.', 'warning');
+});
 
 
 
@@ -118,6 +134,10 @@ client.once(Events.ClientReady, async (bot) => {
   try {
     await rest.put(Routes.applicationCommands(bot.user.id), { body: commands });
     console.log(`BWW Bot online als ${bot.user.tag}`);
+    await publishCommandCatalogForAll(client, commands);
+    for (const guild of client.guilds.cache.values()) {
+      await logBotEvent(client, guild.id, 'BWW Bot online', 'Der BWW-Bot ist erfolgreich mit Discord verbunden.', 'success');
+    }
   } catch (err) {
     console.error('Slash-Command Registrierung fehlgeschlagen:', err.message);
     console.log(`BWW Bot online als ${bot.user.tag} (Commands nicht aktualisiert)`);
@@ -193,7 +213,16 @@ client.once(Events.ClientReady, async (bot) => {
 });
 
 
+client.on(Events.GuildCreate, (guild) => {
+  void logBotEvent(client, guild.id, 'BWW zu Server hinzugefügt', 'Der Bot wurde dem Server **' + guild.name + '** hinzugefügt.', 'success');
+  void publishCommandCatalogForAll(client, commands);
+});
+client.on(Events.GuildDelete, (guild) => {
+  void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
+});
+
 client.on(Events.GuildMemberAdd, (member) => {
+  void logBotEvent(client, member.guild.id, 'Neues Servermitglied', member.user.tag + ' ist dem Server beigetreten.', 'info');
   Promise.resolve(welcome(member)).catch((err) => console.error('Welcome Fehler:', err.message));
   Promise.resolve(handleMemberJoin(member, client)).catch((err) => console.error('[BWW Raid] Join-Prüfung fehlgeschlagen:', err.message));
 });
