@@ -1,5 +1,7 @@
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const { isAllowed } = require('../commands');
+const { isAllowed, commands } = require('../commands');
+const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
+const { lookupDiscordUser } = require('../utils/rover');
 const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../utils/database');
 const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
@@ -160,6 +162,41 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  void logCommand(client, interaction, config);
+  if (command === 'setup-logs') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
+    const botChannel = interaction.options.getChannel('botkanal', true);
+    const commandChannel = interaction.options.getChannel('commandkanal', true);
+    if (botChannel.id === commandChannel.id) return interaction.reply({ content: '❌ Bitte zwei unterschiedliche Kanäle auswählen.', ...EPHEMERAL });
+    const botMember = await interaction.guild.members.fetchMe();
+    for (const channel of [botChannel, commandChannel]) {
+      const permissions = channel.permissionsFor(botMember);
+      if (!channel.isTextBased() || !channel.messages || !permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+        return interaction.reply({ content: '❌ In ' + channel + ' fehlen mir Kanal ansehen, Nachrichten senden oder Links einbetten.', ...EPHEMERAL });
+      }
+    }
+    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id, commandCatalogHash: '' };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    await publishCommandCatalog(client, interaction.guild, commands, true);
+    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
+  }
+  if (command === 'rover-lookup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const target = interaction.options.getUser('user', true);
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const linked = await lookupDiscordUser(interaction.guildId, target.id);
+      if (!linked) return interaction.editReply({ content: 'ℹ️ Für ' + target + ' wurde über RoVer keine Roblox-Verknüpfung gefunden.' });
+      const robloxId = linked.robloxId || linked.roblox_id || linked.robloxUserId || linked.roblox_user_id || linked.id || '';
+      const username = linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
+      if (!robloxId && username === 'Unbekannt') return interaction.editReply({ content: 'ℹ️ RoVer hat keine verwertbaren Roblox-Kontodaten zurückgegeben. Prüfe die Datenschutzfreigabe des Mitglieds.' });
+      const details = ['**Discord:** ' + target.tag + ' (' + target.id + ')', '**Roblox:** ' + String(username).slice(0, 100), robloxId ? '**Roblox-ID:** ' + String(robloxId).slice(0, 40) : null].filter(Boolean).join('\n');
+      return interaction.editReply({ content: '## RoVer-Verknüpfung\n' + details + '\n\n-# RoVer-Daten werden nur angezeigt, wenn das Mitglied den Zugriff für diesen Server bzw. Bots freigegeben hat.' });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Abfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
   if (command === 'selfrollen-panel') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Self-Role-Panels erstellen.', ...EPHEMERAL });
     const channel = interaction.options.getChannel('kanal', true);
