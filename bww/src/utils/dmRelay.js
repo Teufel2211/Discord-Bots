@@ -68,6 +68,16 @@ async function relayDmReply(message, client) {
 }
 
 async function closeDmThread(guildId, threadId) {
-  await supabaseRequest('bww_dm_threads?id=eq.' + threadId + '&guild_id=eq.' + guildId + '&status=eq.open', { method: 'PATCH', body: JSON.stringify({ status: 'closed', closed_at: new Date().toISOString() }) });
+  const response = await supabaseRequest(
+    'bww_dm_threads?select=*&id=eq.' + encodeURIComponent(threadId) + '&guild_id=eq.' + encodeURIComponent(guildId) + '&status=eq.open&limit=1',
+    { headers: { Prefer: 'return=representation' } }
+  );
+  const [thread] = await response.json();
+  if (!thread) return null;
+  await supabaseRequest(
+    'bww_dm_threads?id=eq.' + encodeURIComponent(thread.id) + '&guild_id=eq.' + encodeURIComponent(guildId) + '&status=eq.open',
+    { method: 'PATCH', body: JSON.stringify({ status: 'closed', closed_at: new Date().toISOString() }) }
+  );
+  return thread;
 }
 module.exports = { openDmThread, relayDmReply, closeDmThread };
