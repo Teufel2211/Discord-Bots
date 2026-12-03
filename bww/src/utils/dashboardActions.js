@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const { supabaseRequest } = require('./database');
 const { embedV2 } = require('./embeds');
+const { sendEmbedWithPing } = require('./embedDelivery');
 const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
@@ -24,7 +25,7 @@ async function processAction(client, action) {
     case 'embed_send': {
       const channel = await guild.channels.fetch(p.channel_id);
       const payload = p.embed || {};
-      const message = await channel.send({ components: [embedV2(payload)], flags: 32768, allowedMentions: { parse: [] } });
+      const message = await sendEmbedWithPing(channel, payload);
       await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: guild.id, channel_id: channel.id, message_id: message.id, payload, created_by: action.created_by }) });
       return;
     }
