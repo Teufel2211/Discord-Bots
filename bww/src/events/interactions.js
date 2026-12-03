@@ -1,5 +1,7 @@
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const { isAllowed } = require('../commands');
+const { isAllowed, commands } = require('../commands');
+const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
+const { lookupDiscordUser } = require('../utils/rover');
 const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../utils/database');
 const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
@@ -160,6 +162,42 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command !== 'setup-logs') void logCommand(client, interaction, config);
+  if (command === 'setup-logs') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
+    const botChannel = interaction.options.getChannel('botkanal', true);
+    const commandChannel = interaction.options.getChannel('commandkanal', true);
+    if (botChannel.id === commandChannel.id) return interaction.reply({ content: '❌ Bitte zwei unterschiedliche Kanäle auswählen.', ...EPHEMERAL });
+    const botMember = await interaction.guild.members.fetchMe();
+    for (const channel of [botChannel, commandChannel]) {
+      const permissions = channel.permissionsFor(botMember);
+      if (!channel.isTextBased() || !channel.messages || !permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+        return interaction.reply({ content: '❌ In ' + channel + ' fehlen mir Kanal ansehen, Nachrichten senden oder Links einbetten.', ...EPHEMERAL });
+      }
+    }
+    config.logs = { ...(config.logs || {}), botChannelId: botChannel.id, commandChannelId: commandChannel.id, commandCatalogHash: '' };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    await logCommand(client, interaction, config);
+    await publishCommandCatalog(client, interaction.guild, commands, true);
+    return interaction.reply({ content: '✅ BWW-Logs eingerichtet. Bot-Ereignisse gehen an ' + botChannel + ', alle Slash-Commands und Feature-Updates an ' + commandChannel + '. Der vollständige Command-Katalog wurde dort veröffentlicht.', ...EPHEMERAL });
+  }
+  if (command === 'rover-lookup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen RoVer-Abfragen durchführen.', ...EPHEMERAL });
+    if (!interaction.guildId) return interaction.reply({ content: '❌ Dieser Command funktioniert nur auf einem Server.', ...EPHEMERAL });
+    const target = interaction.options.getUser('user', true);
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const linked = await lookupDiscordUser(interaction.guildId, target.id);
+      if (!linked) return interaction.editReply({ content: 'ℹ️ Für ' + target + ' wurde über RoVer keine Roblox-Verknüpfung gefunden.' });
+      const robloxId = linked.robloxId || linked.roblox_id || linked.robloxUserId || linked.roblox_user_id || linked.id || '';
+      const username = linked.robloxUsername || linked.roblox_username || linked.username || linked.name || 'Unbekannt';
+      if (!robloxId && username === 'Unbekannt') return interaction.editReply({ content: 'ℹ️ RoVer hat keine verwertbaren Roblox-Kontodaten zurückgegeben. Prüfe die Datenschutzfreigabe des Mitglieds.' });
+      const details = ['**Discord:** ' + target.tag + ' (' + target.id + ')', '**Roblox:** ' + String(username).slice(0, 100), robloxId ? '**Roblox-ID:** ' + String(robloxId).slice(0, 40) : null].filter(Boolean).join('\n');
+      return interaction.editReply({ content: '## RoVer-Verknüpfung\n' + details + '\n\n-# RoVer-Daten werden nur angezeigt, wenn das Mitglied den Zugriff für diesen Server bzw. Bots freigegeben hat.' });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ RoVer-Abfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
   if (command === 'selfrollen-panel') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Self-Role-Panels erstellen.', ...EPHEMERAL });
     const channel = interaction.options.getChannel('kanal', true);
@@ -724,7 +762,7 @@ module.exports = async (interaction, client) => {
   }
   if (command === 'setup') {
     const container = new ContainerBuilder().setAccentColor(0x2F3136);
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent('## BWW Setup\n`/setup-welcome` [channel] [text] [title?] → Welcome\n`/setup-verify` → Verify\n`/setup-status` [channel] → Status-Embed\n`/setup-permission` → Command-Berechtigungen\n`/restart` → Bot neu starten\n`/wartung` → Wartung an/aus\n`/panel-create` → Custom Panel (10 Buttons) speichern+senden\n`/panel-add-button` → Button hinzufügen\n`/panel-send`/`/panel-delete`/`/panel-list` → Panels verwalten\n`/nachricht-wiederholen` → Nachricht regelmäßig senden\n`/wiederholung-stoppen`/`/wiederholung-liste` → Wiederholungen verwalten\n`/embed` → Embed mit HEX-Farbe und Bild-Upload\n`/kick`, `/ban`, `/unban`, `/timeout` → Moderation\n`/giverole`, `/removerole` → Rollen verwalten\n`/selfrollen-panel` → Self-Role-Panel mit Embed und Rollen-Buttons erstellen verwalten\n`/selfrollen-panel` → Self-Role-Menü erstellen\n`/einheit-erstellen` → Kompanien, Züge und Gruppen\n`/einheit-liste`, `/einheit-info` → Einheiten anzeigen\n`/einheit-mitglied`, `/einheit-entfernen` → Personalverwaltung'));
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent('## BWW Setup\n`/setup-welcome` [channel] [text] [title?] → Welcome\n`/setup-verify` → Verify\n`/setup-status` [channel] → Status-Embed\n`/setup-permission` → Command-Berechtigungen\n`/setup-logs` → getrennte Bot- und Command-Logs\n`/rover-lookup` → RoVer-Roblox-Verknüpfung prüfen\n`/restart` → Bot neu starten\n`/wartung` → Wartung an/aus\n`/panel-create` → Custom Panel (10 Buttons) speichern+senden\n`/panel-add-button` → Button hinzufügen\n`/panel-send`/`/panel-delete`/`/panel-list` → Panels verwalten\n`/nachricht-wiederholen` → Nachricht regelmäßig senden\n`/wiederholung-stoppen`/`/wiederholung-liste` → Wiederholungen verwalten\n`/embed` → Embed mit HEX-Farbe und Bild-Upload\n`/kick`, `/ban`, `/unban`, `/timeout` → Moderation\n`/giverole`, `/removerole` → Rollen verwalten\n`/selfrollen-panel` → Self-Role-Panel mit Embed und Rollen-Buttons erstellen verwalten\n`/selfrollen-panel` → Self-Role-Menü erstellen\n`/einheit-erstellen` → Kompanien, Züge und Gruppen\n`/einheit-liste`, `/einheit-info` → Einheiten anzeigen\n`/einheit-mitglied`, `/einheit-entfernen` → Personalverwaltung'));
     container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent('**Welcome-Platzhalter:**\n`{user}` → Ping\n`{username}` → Name\n`{displayname}` → Server-Nickname\n`{server}` → Servername\n`{id}` → User-ID\n`{count}` → Mitgliederzahl\n\nDer Avatar des Users erscheint automatisch oben rechts.'));
     return interaction.reply({ components: [container], flags: EPHEMERAL_V2 });

@@ -110,6 +110,13 @@ const commands = [
     { name: 'user', description: 'Mitglied', type: 6, required: true },
     { name: 'rolle', description: 'Rolle', type: 8, required: true }
   ]},
+  { name: 'setup-logs', description: 'Konfiguriert getrennte Bot- und Command-Logkanäle.', options: [
+    { name: 'botkanal', description: 'Kanal für Bot-Status, Fehler und Systemereignisse', type: 7, required: true, channel_types: [0] },
+    { name: 'commandkanal', description: 'Kanal für alle Slash-Commands und Feature-Updates', type: 7, required: true, channel_types: [0] }
+  ]},
+  { name: 'rover-lookup', description: 'Sucht die mit RoVer verknüpfte Roblox-Identität eines Mitglieds.', options: [
+    { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Verknüpfung geprüft wird', type: 6, required: true }
+  ]},
   { name: 'setup-welcome', description: 'Welcome-System konfigurieren.', options: [
     { name: 'channel', description: 'Welcome-Channel', type: 7, required: true, channel_types: [0] },
     { name: 'text', description: 'Welcome-Text; Platzhalter siehe /setup', type: 3, required: true },
