@@ -123,7 +123,6 @@ client.on('warn', (warning) => {
 });
 client.on('shardReconnecting', (shardId) => {
   console.warn('[BWW SHARD RECONNECTING]', shardId);
-  for (const guild of client.guilds.cache.values()) void logBotEvent(client, guild.id, 'Discord-Reconnect', 'Shard ' + shardId + ' versucht die Verbindung wiederherzustellen.', 'warning');
 });
 
 
