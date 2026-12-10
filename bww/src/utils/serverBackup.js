@@ -190,7 +190,6 @@ async function restoreServerBackup(guild, attachmentUrl) {
   const roleMap = new Map([[backup.sourceGuild?.id, guild.id]]);
   const channelMap = new Map();
   const roleByName = new Map(guild.roles.cache.map(role => [role.name.toLowerCase(), role]));
-  const botMember = await guild.members.fetchMe();
 
   for (const saved of backup.roles) {
     let role = roleByName.get(String(saved.name).toLowerCase());
@@ -202,7 +201,6 @@ async function restoreServerBackup(guild, attachmentUrl) {
       permissions: permissionValue(saved.permissions),
       reason: 'BWW-Server-Backup wiederherstellen'
     };
-    if (saved.unicodeEmoji) roleOptions.unicodeEmoji = saved.unicodeEmoji;
 
     try {
       if (!role) {
@@ -216,6 +214,10 @@ async function restoreServerBackup(guild, attachmentUrl) {
         counts.skipped++;
       }
       roleMap.set(saved.id, role.id);
+      if (role.editable && saved.unicodeEmoji) {
+        try { await role.edit({ unicodeEmoji: saved.unicodeEmoji, reason: 'BWW-Server-Backup: Rollenemoji wiederherstellen' }); }
+        catch (error) { counts.warnings.push('Rollenemoji "' + saved.name + '": ' + error.message); }
+      }
       const icon = assetBuffer(saved.icon);
       if (icon && role.editable) {
         try { await role.edit({ icon, reason: 'BWW-Server-Backup: Rollenicon wiederherstellen' }); }
