@@ -48,17 +48,24 @@ module.exports = async (member) => {
     if (me && !channel.permissionsFor(me).has(PermissionFlagsBits.SendMessages)) { console.warn(`Welcome: keine Send-Rechte in #${channel.name}`); return; }
     const message = WELCOME_MESSAGE.replaceAll('%MENTION%', `<@${member.id}>`);
     let imageUrl = null;
-    if (config.welcome.imageChannelId && config.welcome.imageMessageId) {
+    let topImageUrl = null;
+    if (config.welcome.imageChannelId) {
       try {
         const imageChannel = await guild.channels.fetch(config.welcome.imageChannelId);
-        const imageMessage = imageChannel?.messages ? await imageChannel.messages.fetch(config.welcome.imageMessageId) : null;
-        imageUrl = imageMessage?.attachments?.first()?.url || null;
+        if (imageChannel?.messages && config.welcome.imageMessageId) {
+          const imageMessage = await imageChannel.messages.fetch(config.welcome.imageMessageId);
+          imageUrl = imageMessage?.attachments?.first()?.url || null;
+        }
+        if (imageChannel?.messages && config.welcome.topImageMessageId) {
+          const topImageMessage = await imageChannel.messages.fetch(config.welcome.topImageMessageId);
+          topImageUrl = topImageMessage?.attachments?.first()?.url || null;
+        }
       } catch (error) {
-        console.warn('[BWW Welcome] Gespeichertes Willkommensbild konnte nicht geladen werden:', error.message);
+        console.warn('[BWW Welcome] Gespeicherte Willkommensbilder konnten nicht vollständig geladen werden:', error.message);
       }
     }
     await channel.send({
-      components: [welcomeComponents(message, member, { title: WELCOME_TITLE, imageUrl })],
+      components: [welcomeComponents(message, member, { title: WELCOME_TITLE, imageUrl, topImageUrl })],
       flags: MessageFlags.IsComponentsV2
     });
   } catch (err) { console.warn('Welcome Fehler:', err.message); }
