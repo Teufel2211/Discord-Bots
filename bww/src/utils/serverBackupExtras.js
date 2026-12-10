@@ -43,6 +43,7 @@ async function captureMessages(guild, limitPerChannel = 1000) {
         const batch = await channel.messages.fetch({ limit: Math.min(100, maxForChannel - saved.length), ...(before ? { before } : {}) });
         if (!batch.size) break;
         const ordered = [...batch.values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+        const batchSaved = [];
         for (const message of ordered) {
           const attachments = [];
           for (const file of message.attachments.values()) {
@@ -65,7 +66,7 @@ async function captureMessages(guild, limitPerChannel = 1000) {
             }
             attachments.push(item);
           }
-          saved.push({
+          batchSaved.push({
             id: message.id,
             author: {
               id: message.author?.id || null,
@@ -96,6 +97,7 @@ async function captureMessages(guild, limitPerChannel = 1000) {
           totalMessages++;
           if (totalMessages >= MAX_MESSAGES_TOTAL) break;
         }
+        saved.unshift(...batchSaved);
         before = batch.last()?.id;
         if (batch.size < Math.min(100, maxForChannel - saved.length + batch.size) || !before) break;
       }
