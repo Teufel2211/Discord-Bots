@@ -3,6 +3,11 @@ const { AuditLogEvent, PermissionFlagsBits } = require('discord.js');
 const PROTECTED_USER_ID = '1370372526001356972';
 const recentActions = new Map();
 
+function hasRecentAction(guildId, kind) {
+  const timestamp = recentActions.get(guildId + ':' + kind) || 0;
+  return Date.now() - timestamp < 30_000;
+}
+
 function wasRecentlyHandled(guildId, kind) {
   const key = guildId + ':' + kind;
   const now = Date.now();
@@ -87,7 +92,7 @@ async function findRecentKick(guild, userId) {
 }
 
 async function handleProtectedMemberRemove(member) {
-  if (member.id !== PROTECTED_USER_ID || wasRecentlyHandled(member.guild.id, 'ban')) return;
+  if (member.id !== PROTECTED_USER_ID || hasRecentAction(member.guild.id, 'ban')) return;
   try {
     const kickEntry = await findRecentKick(member.guild, member.id);
     if (!kickEntry || wasRecentlyHandled(member.guild.id, 'kick')) return;
