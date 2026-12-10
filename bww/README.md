@@ -123,6 +123,20 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 `ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. Alle RoVer-Befehle sind Administratoren vorbehalten und verwenden ausschließlich den aktuellen Discord-Server als Geltungsbereich.\n\n- `/rover-lookup user:@Mitglied` – Discord-Mitglied zu Roblox-Konto auflösen (Roblox-ID und gecachten Benutzernamen).\n- `/rover-roblox-lookup roblox_id:123456` – zu einer Roblox-ID alle im Server freigegebenen Discord-Verknüpfungen anzeigen.\n- `/rover-sync user:@Mitglied` – RoVer-Rollen und Nickname für ein Mitglied erneut synchronisieren; zeigt hinzugefügte, entfernte, nicht verwaltbare und fehlgeschlagene Rollen.\n\nDie RoVer-API kann nur Daten bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Die Synchronisierung führt RoVer selbst aus und richtet sich nach den dort eingerichteten Role-Bindings und Nickname-Regeln. Ein fehlender Key, ein ungültiger Key, fehlende Freigaben und Rate-Limits werden als verständliche Fehler angezeigt.
 
+## Server-Backup und Wiederherstellung
+
+Administratoren können die unterstützte Serverstruktur als gzip-komprimierte JSON-Datei exportieren und auf einem anderen Server wiederherstellen:
+
+- `/server-backup` – erstellt eine private `.json.gz`-Datei. Das Backup wird nicht in Supabase abgelegt.
+- `/server-restore datei:<Backup.json.gz> modus:merge` – gleicht die gespeicherte Serverstruktur ab, ohne zusätzliche Elemente zu löschen.
+- `/server-restore datei:<Backup.json.gz> modus:exact` – stellt die Backup-Struktur wieder her und löscht anschließend zusätzliche Rollen und Kanäle. Der Kanal, in dem der Restore gestartet wurde, bleibt für die Rückmeldung bestehen. Die Bereinigung wird vollständig übersprungen, wenn nicht alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten.
+- Enthalten sind Rollen samt Berechtigungen und Positionen, Kanäle/Kategorien samt Reihenfolge und unterstützten Optionen, Rollen- und vorhandene Mitglieder-Berechtigungsüberschreibungen, Emojis, Sticker, Servername/-grafiken und unterstützte Servereinstellungen.
+- Vorhandene passende Elemente werden aktualisiert; fehlende Elemente werden angelegt. Rollen- und Kanalpositionen werden nach dem Anlegen erneut angewendet. Der Modus `exact` entfernt nicht im Backup enthaltene, nicht verwaltete Rollen und zusätzliche Kanäle; dies kann auch Rollenmitgliedschaften und Kanalinhalte auf dem Zielserver betreffen.
+- Die BWW-Guild-Konfiguration wird mit einem einzigen Upsert in der bestehenden `bww_guild_settings`-Zeile wiederhergestellt. Es werden keine Backup-Tabellen, Backup-Historien oder Storage-Dateien in Supabase angelegt.
+- Nicht vollständig übertragbar sind Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts, Discord-interne Daten sowie Einstellungen, die Discord wegen fehlender Features oder Berechtigungen nicht freigibt. Mitgliederbezogene Overwrites können nur wiederhergestellt werden, wenn das betreffende Mitglied auch auf dem Zielserver vorhanden ist.
+
+Für den Export benötigt der Bot Lesezugriff auf Rollen, Kanäle, Emojis und Sticker. Für die Wiederherstellung werden die entsprechenden Verwaltungsrechte benötigt. Der Bot muss hoch genug in der Rollenliste stehen, um die zu ändernden Rollen zu verwalten.
+
 ## Slash-Commands
 
 Die folgende Übersicht beschreibt die im aktuellen Command-Register definierten Befehle.

@@ -1,4 +1,4 @@
-const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, lookupRobloxUser, syncDiscordUser } = require('../utils/rover');
@@ -13,6 +13,7 @@ const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
+const { createServerBackup, restoreServerBackup, MAX_BACKUP_BYTES } = require('../utils/serverBackup');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -162,6 +163,51 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'server-backup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup erstellen.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const buffer = await createServerBackup(interaction.guild, config);
+      const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
+      const attachment = new AttachmentBuilder(buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
+      return interaction.editReply({
+        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen und ihre Reihenfolge, Kanäle/Kategorien und ihre Reihenfolge, Rollen- und Mitglieder-Berechtigungsüberschreibungen, Kanaloptionen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und die BWW-Guild-Konfiguration. Die Datei wird mit gzip komprimiert.\n\nNicht enthalten sind Nachrichtenverläufe, Mitgliederkonten/Rollenmitgliedschaften und Discord-interne Systemdaten. Bewahre die Datei sicher auf.',
+        files: [attachment]
+      });
+    } catch (error) {
+      console.error('[BWW Backup] Erstellung fehlgeschlagen:', error.stack || error.message);
+      return interaction.editReply({ content: '❌ Backup fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
+  if (command === 'server-restore') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup wiederherstellen.', ...EPHEMERAL });
+    const file = interaction.options.getAttachment('datei', true);
+    if (file.size > MAX_BACKUP_BYTES) return interaction.reply({ content: '❌ Die Backup-Datei darf maximal 24 MB groß sein.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const mode = interaction.options.getString('modus', true);
+      const result = await restoreServerBackup(interaction.guild, file.url, { mode, preserveChannelId: interaction.channelId });
+      const warningText = result.warnings.length
+        ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n')
+        : '';
+      return interaction.editReply({
+        content: '✅ **Backup-Wiederherstellung abgeschlossen.**\n' +
+          '• Rollen erstellt: **' + result.roles + '**\n' +
+          '• Kanäle/Kategorien erstellt: **' + result.channels + '**\n' +
+          '• Emojis wiederhergestellt: **' + result.emojis + '**\n' +
+          '• Sticker wiederhergestellt: **' + result.stickers + '**\n' +
+          '• Aktualisiert: **' + result.updated + '**\n' +
+          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
+          '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
+          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' +
+          warningText +
+          '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
+      });
+    } catch (error) {
+      console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
+      return interaction.editReply({ content: '❌ Wiederherstellung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
   if (command === 'welcome-bild') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen das Willkommensbild ändern.', ...EPHEMERAL });
     const uploaded = interaction.options.getAttachment('bild', true);

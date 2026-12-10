@@ -220,6 +220,15 @@ const commands = [
     { name: 'farbe', description: 'Neue Embed-Farbe als HEX, z. B. #5865F2', type: 3, required: false },
     { name: 'footer', description: 'Neuer Footer-Text', type: 3, required: false }
   ]},
+  { name: 'server-backup', description: 'Sichert Serverstruktur komprimiert als Datei.' },
+  { name: 'server-restore', description: 'Stellt Serverstruktur wieder her; exakt löscht zusätzliche Rollen und Kanäle.', options: [
+    { name: 'datei', description: 'JSON-Backup-Datei', type: 11, required: true },
+    { name: 'modus', description: 'Abgleichen oder exakt spiegeln (löscht zusätzliche Rollen/Kanäle)', type: 3, required: true, choices: [
+      { name: 'Abgleichen – nichts löschen', value: 'merge' },
+      { name: 'Exakt – zusätzliche Rollen und Kanäle löschen', value: 'exact' }
+    ] }
+  ]},
+
 ];
 
 function isAllowed(interaction, config) {
