@@ -153,6 +153,7 @@ async function snapshotChannelMessages(channels) {
     } catch (error) {
       warnings.push('Nachrichten in #' + channel.name + ' konnten nicht vollständig gelesen werden: ' + String(error.message || error).slice(0, 180));
     }
+    channelArchive.messages.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
     if (channelArchive.messages.length) output.push(channelArchive);
     if (channelArchive.messages.length >= MAX_MESSAGES_PER_CHANNEL) {
       warnings.push('Limit von ' + MAX_MESSAGES_PER_CHANNEL + ' Nachrichten in #' + channel.name + ' erreicht.');
