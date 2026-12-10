@@ -210,10 +210,12 @@ async function restoreServerBackup(guild, attachmentUrl) {
   const counts = { roles: 0, channels: 0, emojis: 0, stickers: 0, updated: 0, skipped: 0, warnings: [] };
   const roleMap = new Map([[backup.sourceGuild?.id, guild.id]]);
   const channelMap = new Map();
-  const roleByName = new Map(guild.roles.cache.map(role => [role.name.toLowerCase(), role]));
+  const roleByName = [...guild.roles.cache.values()].filter(role => !role.managed && role.id !== guild.id);
+  const usedRoleIds = new Set();
 
   for (const saved of backup.roles) {
-    let role = roleByName.get(String(saved.name).toLowerCase());
+    let role = guild.id === backup.sourceGuild?.id ? guild.roles.cache.get(saved.id) : null;
+    if (!role || usedRoleIds.has(role.id)) role = roleByName.find(item => !usedRoleIds.has(item.id) && item.name.toLowerCase() === String(saved.name).toLowerCase()) || null;
     const roleOptions = {
       name: String(saved.name).slice(0, 100),
       color: Number(saved.color) || 0,
@@ -227,7 +229,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
       if (!role) {
         role = await guild.roles.create(roleOptions);
         counts.roles++;
-        roleByName.set(role.name.toLowerCase(), role);
+        roleByName.push(role);
       } else if (role.editable) {
         await role.edit(roleOptions);
         counts.updated++;
@@ -235,6 +237,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
         counts.skipped++;
       }
       roleMap.set(saved.id, role.id);
+      usedRoleIds.add(role.id);
       if (role.editable && saved.unicodeEmoji) {
         try { await role.edit({ unicodeEmoji: saved.unicodeEmoji, reason: 'BWW-Server-Backup: Rollenemoji wiederherstellen' }); }
         catch (error) { counts.warnings.push('Rollenemoji "' + saved.name + '": ' + error.message); }
@@ -252,7 +255,8 @@ async function restoreServerBackup(guild, attachmentUrl) {
   const savedChannels = [...backup.channels].sort((a, b) => a.position - b.position);
   const categoryMap = new Map();
   const existingChannels = [...guild.channels.cache.values()];
-  const findExisting = (saved, parentId) => existingChannels.find(channel =>
+  const usedChannelIds = new Set();
+  const findExisting = (saved, parentId) => existingChannels.find(channel => !usedChannelIds.has(channel.id) &&
     channel.name === saved.name && channel.type === saved.type &&
     (saved.type === ChannelType.GuildCategory || (channel.parentId || null) === (parentId || null))
   );
@@ -274,6 +278,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
       }
       channelMap.set(saved.id, channel.id);
       categoryMap.set(saved.id, channel.id);
+      usedChannelIds.add(channel.id);
     } catch (error) {
       counts.warnings.push('Kategorie "' + saved.name + '": ' + error.message);
     }
@@ -316,6 +321,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
         counts.updated++;
       }
       channelMap.set(saved.id, channel.id);
+      usedChannelIds.add(channel.id);
     } catch (error) {
       counts.warnings.push('Kanal "' + saved.name + '": ' + error.message);
     }
