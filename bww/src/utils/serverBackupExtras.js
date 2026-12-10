@@ -250,7 +250,7 @@ async function restoreMessageArchive(guild, archive, counts) {
   }
   await category.permissionOverwrites.set([{ id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] }], 'Nachrichtenarchive nur für Administratoren sichtbar');
   for (const source of archive) {
-    const channelName = 'archiv-' + safeName(source.name) + '-' + String(source.sourceChannelId || '').slice(-4);
+    const channelName = 'archiv-' + safeName(source.name).slice(0, 55) + '-' + String(source.sourceChannelId || '').slice(-6);
     let channel = guild.channels.cache.find(item => item.parentId === category.id && item.name === channelName);
     if (!channel) {
       channel = await guild.channels.create({
