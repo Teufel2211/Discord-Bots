@@ -167,11 +167,24 @@ module.exports = async (interaction, client) => {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup erstellen.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
     try {
-      const buffer = await createServerBackup(interaction.guild, config);
+      const backup = await createServerBackup(interaction.guild, config, {
+        includeMessages: interaction.options.getBoolean('nachrichten') !== false,
+        messageLimitPerChannel: interaction.options.getInteger('nachrichten_limit') || 1000,
+        includeMembers: interaction.options.getBoolean('mitglieder') !== false,
+        includeExtended: interaction.options.getBoolean('weitere_daten') !== false
+      });
       const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
-      const attachment = new AttachmentBuilder(buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
+      const attachment = new AttachmentBuilder(backup.buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
+      const captureWarnings = backup.summary.warnings.length
+        ? '\n\n**Sicherungshinweise:**\n' + backup.summary.warnings.slice(0, 6).map(item => '• ' + item).join('\n')
+        : '';
       return interaction.editReply({
-        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen und ihre Reihenfolge, Kanäle/Kategorien und ihre Reihenfolge, Rollen- und Mitglieder-Berechtigungsüberschreibungen, Kanaloptionen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und die BWW-Guild-Konfiguration. Die Datei wird mit gzip komprimiert.\n\nNicht enthalten sind Nachrichtenverläufe, Mitgliederkonten/Rollenmitgliedschaften und Discord-interne Systemdaten. Bewahre die Datei sicher auf.',
+        content: '✅ **Server-Backup erstellt.**\n' +
+          '• Nachrichten archiviert: **' + backup.summary.messages + '**\n' +
+          '• Mitglieder erfasst: **' + backup.summary.members + '**\n' +
+          '• Einladungen: **' + backup.summary.invites + '** · Events: **' + backup.summary.events + '** · Bans: **' + backup.summary.bans + '**\n' +
+          'Enthalten sind zusätzlich Rollen, Kanalstruktur, Berechtigungen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und BWW-Guild-Konfiguration.\n' +
+          'Nachrichten werden beim Restore als geschütztes JSON-Archiv bereitgestellt; sie werden nicht mit ursprünglicher Discord-Autorschaft neu veröffentlicht. Einladungen erhalten beim Restore neue Codes. Bewahre die Datei sicher auf.' + captureWarnings,
         files: [attachment]
       });
     } catch (error) {
@@ -199,7 +212,7 @@ module.exports = async (interaction, client) => {
           '• Aktualisiert: **' + result.updated + '**\n' +
           '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
           '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
-          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\\n' +
+          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '\n' +
           '• Mitglieder wiederhergestellt: **' + (result.restoredMembers || 0) + '** (übersprungen: **' + (result.skippedMembers || 0) + '** )\\n' +
           '• Nachrichten archiviert: **' + (result.archivedMessages || 0) + '** in **' + (result.archiveChannels || 0) + '** Archivkanälen\\n' +
           '• Neue Einladungen: **' + (result.restoredInvites || 0) + '** · Events: **' + (result.restoredEvents || 0) + '**\\n' +
