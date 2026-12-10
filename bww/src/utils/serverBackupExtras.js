@@ -164,11 +164,18 @@ async function captureExtendedGuildData(guild) {
     try {
       const hooks = await channel.fetchWebhooks();
       for (const hook of hooks.values()) {
-        extras.webhooks.push({
-          name: hook.name || 'BWW-Webhook', channelId: channel.id,
-          avatar: hook.avatarURL({ extension: 'png', size: 256 }) || null,
-          type: hook.type
-        });
+        let avatar = null;
+        const avatarUrl = hook.avatarURL({ extension: 'png', size: 256 });
+        if (avatarUrl) {
+          try {
+            const response = await fetch(avatarUrl);
+            if (response.ok) {
+              const bytes = Buffer.from(await response.arrayBuffer());
+              if (bytes.length && bytes.length <= 512 * 1024) avatar = bytes.toString('base64');
+            }
+          } catch {}
+        }
+        extras.webhooks.push({ name: hook.name || 'BWW-Webhook', channelId: channel.id, avatar, type: hook.type });
       }
     } catch (error) { warnings.push('Webhooks in #' + channel.name + ' konnten nicht gelesen werden: ' + error.message); }
   }
@@ -225,6 +232,7 @@ async function restoreMessageArchive(guild, archive, counts) {
       reason: 'BWW-Server-Backup: geschütztes Nachrichtenarchiv'
     });
   }
+  await category.permissionOverwrites.set([{ id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] }], 'Nachrichtenarchive nur für Administratoren sichtbar');
   for (const source of archive) {
     const channelName = 'archiv-' + safeName(source.name);
     let channel = guild.channels.cache.find(item => item.parentId === category.id && item.name === channelName);
@@ -237,6 +245,7 @@ async function restoreMessageArchive(guild, archive, counts) {
         reason: 'BWW-Server-Backup: Nachrichtenarchiv'
       });
     }
+    await channel.permissionOverwrites.set([{ id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] }], 'Nachrichtenarchive nur für Administratoren sichtbar');
     const exportData = {
       format: 'BWW_MESSAGE_ARCHIVE',
       version: 1,
@@ -287,6 +296,13 @@ async function restoreExtras(guild, extras, roleMap, channelMap) {
         counts.warnings.push('Mitglied ' + saved.id + ': ' + error.message);
       }
     }
+  }
+
+  for (const saved of extras.bans || []) {
+    try {
+      await guild.members.ban(saved.userId, { reason: ('BWW-Server-Backup: ' + (saved.reason || 'Gesperrter Benutzer aus Backup')).slice(0, 512) });
+      counts.restoredBans = (counts.restoredBans || 0) + 1;
+    } catch (error) { counts.warnings.push('Ban ' + saved.userId + ': ' + error.message); }
   }
 
   for (const saved of extras.scheduledEvents || []) {
@@ -349,7 +365,7 @@ async function restoreExtras(guild, extras, roleMap, channelMap) {
       if ([...existing.values()].some(hook => hook.name === saved.name)) continue;
       await channel.createWebhook({
         name: String(saved.name).slice(0, 80),
-        avatar: saved.avatar || undefined,
+        avatar: saved.avatar ? Buffer.from(saved.avatar, 'base64') : undefined,
         reason: 'BWW-Server-Backup: neuen Webhook erstellen'
       });
       counts.restoredWebhooks++;
