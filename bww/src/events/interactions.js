@@ -168,11 +168,13 @@ module.exports = async (interaction, client) => {
     await interaction.deferReply({ ...EPHEMERAL });
     try {
       const includeMessages = interaction.options.getBoolean('nachrichten') ?? false;
-      const buffer = await createServerBackup(interaction.guild, config, { includeMessages });
+      const backupResult = await createServerBackup(interaction.guild, config, { includeMessages });
+      const buffer = backupResult.buffer;
+      const messageStats = backupResult.messageStats;
       const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
       const attachment = new AttachmentBuilder(buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
       return interaction.editReply({
-        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen und ihre Reihenfolge, Kanäle/Kategorien und ihre Reihenfolge, Rollen- und Mitglieder-Berechtigungsüberschreibungen, Kanaloptionen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und die BWW-Guild-Konfiguration. Die Datei wird mit gzip komprimiert.\n\nNicht enthalten sind Nachrichtenverläufe, Mitgliederkonten/Rollenmitgliedschaften und Discord-interne Systemdaten. Bewahre die Datei sicher auf.',
+        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen und ihre Reihenfolge, Kanäle/Kategorien und ihre Reihenfolge, Rollen- und Mitglieder-Berechtigungsüberschreibungen, Kanaloptionen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und die BWW-Guild-Konfiguration.' + (includeMessages ? '\n\n**Nachrichtenarchiv:** ' + messageStats.totalMessages + ' Nachrichten, ' + messageStats.savedAttachments + ' Anhänge (' + Math.round(messageStats.attachmentBytes / 1024 / 1024 * 10) / 10 + ' MB).' + (messageStats.warnings.length ? '\nHinweise: ' + messageStats.warnings.slice(0, 3).join(' | ') : '') : '\n\nNachrichtenverläufe wurden nicht angehängt. Nutze `nachrichten:Ja`, um sie einzuschließen.') + '\n\nDiscord kann ursprüngliche Autoren und Zeitstempel nicht als echte Nachrichten wiederherstellen. Der Restore erstellt gekennzeichnete Archivnachrichten als Bot. Bewahre die Datei sicher auf.',
         files: [attachment]
       });
     } catch (error) {
@@ -201,8 +203,8 @@ module.exports = async (interaction, client) => {
           '• Aktualisiert: **' + result.updated + '**\n' +
           '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
           '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
-          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\\n' +
-          '• Archivnachrichten wiederhergestellt: **' + result.messagesRestored + '**\\n' +
+          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\n' +
+          '• Archivnachrichten wiederhergestellt: **' + result.messagesRestored + '**\n' +
           '• Nachrichten/Anhänge übersprungen: **' + result.messagesSkipped + '**' +
           warningText +
           '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Originale Autorenkonten und Zeitstempel können nicht übernommen werden; Nachrichten werden als Bot-Archivnachrichten angelegt. Mitgliederkonten, Rollenmitgliedschaften und Einladungen bleiben nicht übertragbar.'
