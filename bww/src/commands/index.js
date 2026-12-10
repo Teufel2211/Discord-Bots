@@ -220,6 +220,11 @@ const commands = [
     { name: 'farbe', description: 'Neue Embed-Farbe als HEX, z. B. #5865F2', type: 3, required: false },
     { name: 'footer', description: 'Neuer Footer-Text', type: 3, required: false }
   ]},
+  { name: 'server-backup', description: 'Erstellt ein vollständiges BWW-Server-Backup als JSON-Datei.' },
+  { name: 'server-restore', description: 'Stellt Serverstruktur und BWW-Einstellungen aus einem Backup wieder her.', options: [
+    { name: 'datei', description: 'JSON-Backup-Datei', type: 11, required: true }
+  ]},
+
 ];
 
 function isAllowed(interaction, config) {
