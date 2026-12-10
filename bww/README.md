@@ -123,6 +123,18 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 `ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. Alle RoVer-Befehle sind Administratoren vorbehalten und verwenden ausschließlich den aktuellen Discord-Server als Geltungsbereich.\n\n- `/rover-lookup user:@Mitglied` – Discord-Mitglied zu Roblox-Konto auflösen (Roblox-ID und gecachten Benutzernamen).\n- `/rover-roblox-lookup roblox_id:123456` – zu einer Roblox-ID alle im Server freigegebenen Discord-Verknüpfungen anzeigen.\n- `/rover-sync user:@Mitglied` – RoVer-Rollen und Nickname für ein Mitglied erneut synchronisieren; zeigt hinzugefügte, entfernte, nicht verwaltbare und fehlgeschlagene Rollen.\n\nDie RoVer-API kann nur Daten bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Die Synchronisierung führt RoVer selbst aus und richtet sich nach den dort eingerichteten Role-Bindings und Nickname-Regeln. Ein fehlender Key, ein ungültiger Key, fehlende Freigaben und Rate-Limits werden als verständliche Fehler angezeigt.
 
+## Server-Backup und Wiederherstellung
+
+Administratoren können die unterstützte Serverstruktur samt BWW-Guild-Konfiguration exportieren und auf einem anderen Server wiederherstellen:
+
+- `/server-backup` – erstellt eine JSON-Datei als private Antwort.
+- `/server-restore datei:<Backup.json>` – stellt Rollen, Kanäle/Kategorien, Rollen-Berechtigungsüberschreibungen, Emojis, Sticker und unterstützte Servereinstellungen wieder her und übernimmt die BWW-Guild-Einstellungen.
+- Vorhandene Rollen und Kanäle werden nicht gelöscht oder überschrieben; fehlende Elemente werden angelegt. Mitgliederbezogene Kanal-Overrides werden beim Import ausgelassen, weil Discord-Mitglieder-IDs nicht serverübergreifend übertragbar sind.
+- Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts sowie Discord-interne Daten können nicht vollständig exportiert oder wiederhergestellt werden.
+- Die Backup-Datei enthält serverbezogene BWW-Einstellungen und kann vertrauliche Konfiguration enthalten. Sie sollte nur sicher gespeichert und nur Administratoren zugänglich gemacht werden.
+
+Der Bot benötigt für den Export Lesezugriff auf Rollen, Kanäle, Emojis und Sticker. Für die Wiederherstellung benötigt er zusätzlich die entsprechenden Verwaltungsrechte.
+
 ## Slash-Commands
 
 Die folgende Übersicht beschreibt die im aktuellen Command-Register definierten Befehle.
