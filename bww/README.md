@@ -125,15 +125,16 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 ## Server-Backup und Wiederherstellung
 
-Administratoren können die unterstützte Serverstruktur samt BWW-Guild-Konfiguration exportieren und auf einem anderen Server wiederherstellen:
+Administratoren können die unterstützte Serverstruktur als gzip-komprimierte JSON-Datei exportieren und auf einem anderen Server wiederherstellen:
 
-- `/server-backup` – erstellt eine JSON-Datei als private Antwort.
-- `/server-restore datei:<Backup.json>` – stellt Rollen, Kanäle/Kategorien, Rollen-Berechtigungsüberschreibungen, Emojis, Sticker und unterstützte Servereinstellungen wieder her und übernimmt die BWW-Guild-Einstellungen.
-- Vorhandene Rollen und Kanäle werden nicht gelöscht oder überschrieben; fehlende Elemente werden angelegt. Mitgliederbezogene Kanal-Overrides werden beim Import ausgelassen, weil Discord-Mitglieder-IDs nicht serverübergreifend übertragbar sind.
-- Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts sowie Discord-interne Daten können nicht vollständig exportiert oder wiederhergestellt werden.
-- Die Backup-Datei enthält serverbezogene BWW-Einstellungen und kann vertrauliche Konfiguration enthalten. Sie sollte nur sicher gespeichert und nur Administratoren zugänglich gemacht werden.
+- `/server-backup` – erstellt eine private `.json.gz`-Datei. Das Backup wird nicht in Supabase abgelegt.
+- `/server-restore datei:<Backup.json.gz>` – stellt die gespeicherte Serverstruktur und BWW-Guild-Konfiguration wieder her.
+- Enthalten sind Rollen samt Berechtigungen und Positionen, Kanäle/Kategorien samt Reihenfolge und unterstützten Optionen, Rollen- und vorhandene Mitglieder-Berechtigungsüberschreibungen, Emojis, Sticker, Servername/-grafiken und unterstützte Servereinstellungen.
+- Vorhandene Elemente gleichen Namens werden aktualisiert; fehlende Elemente werden angelegt. Rollen- und Kanalpositionen werden nach dem Anlegen erneut angewendet.
+- Die BWW-Guild-Konfiguration wird mit einem einzigen Upsert in der bestehenden `bww_guild_settings`-Zeile wiederhergestellt. Es werden keine Backup-Tabellen, Backup-Historien oder Storage-Dateien in Supabase angelegt.
+- Nicht vollständig übertragbar sind Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts, Discord-interne Daten sowie Einstellungen, die Discord wegen fehlender Features oder Berechtigungen nicht freigibt. Mitgliederbezogene Overwrites können nur wiederhergestellt werden, wenn das betreffende Mitglied auch auf dem Zielserver vorhanden ist.
 
-Der Bot benötigt für den Export Lesezugriff auf Rollen, Kanäle, Emojis und Sticker. Für die Wiederherstellung benötigt er zusätzlich die entsprechenden Verwaltungsrechte.
+Für den Export benötigt der Bot Lesezugriff auf Rollen, Kanäle, Emojis und Sticker. Für die Wiederherstellung werden die entsprechenden Verwaltungsrechte benötigt. Der Bot muss hoch genug in der Rollenliste stehen, um die zu ändernden Rollen zu verwalten.
 
 ## Slash-Commands
 
