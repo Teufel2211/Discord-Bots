@@ -32,6 +32,7 @@ const { handleMemberJoin } = require('./utils/raidProtection');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
+const { handleProtectedBan, handleProtectedMemberRemove } = require('./utils/protectedMember');
 
 const token = process.env.DISCORD_TOKEN || '';
 if (!token) {
@@ -230,6 +231,14 @@ client.on(Events.GuildDelete, (guild) => {
 
 client.on(Events.GuildMemberRemove, (member) => {
   void logBotEvent(client, member.guild.id, 'Servermitglied verlassen', (member.user?.tag || member.id) + ' hat den Server verlassen.', 'warning');
+});
+
+client.on(Events.GuildBanAdd, (ban) => {
+  void handleProtectedBan(ban);
+});
+
+client.on(Events.GuildMemberRemove, (member) => {
+  void handleProtectedMemberRemove(member);
 });
 
 client.on(Events.GuildMemberAdd, (member) => {
