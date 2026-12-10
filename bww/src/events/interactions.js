@@ -197,8 +197,8 @@ module.exports = async (interaction, client) => {
           '• Emojis wiederhergestellt: **' + result.emojis + '**\n' +
           '• Sticker wiederhergestellt: **' + result.stickers + '**\n' +
           '• Aktualisiert: **' + result.updated + '**\n' +
-          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\\n' +
-          '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\\n' +
+          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
+          '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
           '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' +
           warningText +
           '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
