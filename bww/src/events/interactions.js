@@ -185,7 +185,8 @@ module.exports = async (interaction, client) => {
     if (file.size > MAX_BACKUP_BYTES) return interaction.reply({ content: '❌ Die Backup-Datei darf maximal 24 MB groß sein.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
     try {
-      const result = await restoreServerBackup(interaction.guild, file.url);
+      const mode = interaction.options.getString('modus', true);
+      const result = await restoreServerBackup(interaction.guild, file.url, { mode, preserveChannelId: interaction.channelId });
       const warningText = result.warnings.length
         ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n')
         : '';
@@ -196,9 +197,11 @@ module.exports = async (interaction, client) => {
           '• Emojis wiederhergestellt: **' + result.emojis + '**\n' +
           '• Sticker wiederhergestellt: **' + result.stickers + '**\n' +
           '• Aktualisiert: **' + result.updated + '**\n' +
-          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**' +
+          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\\n' +
+          '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\\n' +
+          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' +
           warningText +
-          '\n\nVorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert. Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
+          '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
       });
     } catch (error) {
       console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
