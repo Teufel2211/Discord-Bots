@@ -284,6 +284,11 @@ async function restoreServerBackup(guild, attachmentUrl) {
 
   if (backup.bwwSettings && typeof backup.bwwSettings === 'object') {
     const remapped = mapSettingsReferences(backup.bwwSettings, channelMap, roleMap);
+    if (remapped.permissions && typeof remapped.permissions === 'object') {
+      for (const [commandName, roleIds] of Object.entries(remapped.permissions)) {
+        if (Array.isArray(roleIds)) remapped.permissions[commandName] = roleIds.map(id => roleMap.get(id) || id);
+      }
+    }
     try {
       const { saveGuildSettings } = require('./database');
       await saveGuildSettings(guild.id, remapped, 'server-backup-restore');
