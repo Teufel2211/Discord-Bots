@@ -14,9 +14,21 @@ async function captureMessages(guild, limitPerChannel = 1000) {
   let totalMessages = 0;
   let attachmentBytes = 0;
   const warnings = [];
-  const candidates = [...guild.channels.cache.values()].filter(channel =>
-    channel.isTextBased?.() && channel.messages && channel.type !== ChannelType.GuildVoice
-  );
+  const candidateMap = new Map([...guild.channels.cache.values()]
+    .filter(channel => channel.isTextBased?.() && channel.messages && channel.type !== ChannelType.GuildVoice)
+    .map(channel => [channel.id, channel]));
+  for (const parent of guild.channels.cache.values()) {
+    if (!parent.threads?.fetchActive) continue;
+    try {
+      const active = await parent.threads.fetchActive();
+      for (const thread of active.threads.values()) candidateMap.set(thread.id, thread);
+    } catch (error) { warnings.push('Aktive Threads in #' + parent.name + ' konnten nicht gelesen werden: ' + error.message); }
+    try {
+      const archived = await parent.threads.fetchArchived({ type: 'public', limit: 100 });
+      for (const thread of archived.threads.values()) candidateMap.set(thread.id, thread);
+    } catch {}
+  }
+  const candidates = [...candidateMap.values()].filter(channel => channel.messages && channel.isTextBased?.());
 
   for (const channel of candidates) {
     if (totalMessages >= MAX_MESSAGES_TOTAL) {
@@ -234,7 +246,7 @@ async function restoreMessageArchive(guild, archive, counts) {
   }
   await category.permissionOverwrites.set([{ id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] }], 'Nachrichtenarchive nur für Administratoren sichtbar');
   for (const source of archive) {
-    const channelName = 'archiv-' + safeName(source.name);
+    const channelName = 'archiv-' + safeName(source.name) + '-' + String(source.sourceChannelId || '').slice(-4);
     let channel = guild.channels.cache.find(item => item.parentId === category.id && item.name === channelName);
     if (!channel) {
       channel = await guild.channels.create({
