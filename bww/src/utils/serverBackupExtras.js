@@ -197,7 +197,9 @@ async function captureExtendedGuildData(guild) {
 async function createExtrasSnapshot(guild, options = {}) {
   const extras = {};
   const warnings = [];
-  if (options.includeMessages !== false) {
+  if (options.includeMessages !== false && options.messageContentEnabled === false) {
+    warnings.push('Nachrichten wurden nicht exportiert: Der Message Content Intent ist nicht aktiviert. Setze BWW_MESSAGE_CONTENT_INTENT=true und aktiviere Message Content Intent zusätzlich im Discord Developer Portal.');
+  } else if (options.includeMessages !== false) {
     const result = await captureMessages(guild, options.messageLimitPerChannel);
     extras.messageArchive = result.channels;
     extras.messageCount = result.totalMessages;
