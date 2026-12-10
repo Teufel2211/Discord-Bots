@@ -215,7 +215,7 @@ module.exports = async (interaction, client) => {
           '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\n' +
           '• Mitglieder wiederhergestellt: **' + (result.restoredMembers || 0) + '** (übersprungen: **' + (result.skippedMembers || 0) + '** )\n' +
           '• Nachrichten archiviert: **' + (result.archivedMessages || 0) + '** in **' + (result.archiveChannels || 0) + '** Archivkanälen\n' +
-          '• Neue Einladungen: **' + (result.restoredInvites || 0) + '** · Events: **' + (result.restoredEvents || 0) + '**\n' +
+          '• Neue Einladungen: **' + (result.restoredInvites || 0) + '** · Events: **' + (result.restoredEvents || 0) + '** · Bans: **' + (result.restoredBans || 0) + '**\n' +
           '• AutoMod-Regeln: **' + (result.restoredAutoModRules || 0) + '** · Webhooks: **' + (result.restoredWebhooks || 0) + '**' +
           warningText +
           '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Nachrichten sind als geschützte Exportdateien verfügbar; Mitglieder werden nur übernommen, wenn ihre Discord-IDs auf dem Zielserver vorhanden sind. Einladungen erhalten neue Codes. Discord-interne IDs und Originalnachrichten können nicht 1:1 rekonstruiert werden.'
