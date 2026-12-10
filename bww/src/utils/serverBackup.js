@@ -136,6 +136,7 @@ async function createServerBackup(guild, settings, options = {}) {
   };
 
   const json = Buffer.from(JSON.stringify(backup), 'utf8');
+  if (json.length > MAX_UNCOMPRESSED_BYTES) throw new Error('Das unkomprimierte Backup ist größer als 100 MB. Reduziere Nachrichtenlimit oder Umfang.');
   const compressed = await gzip(json, { level: 9, memLevel: 9 });
   if (compressed.length > MAX_BACKUP_BYTES) {
     throw new Error('Das komprimierte Backup ist größer als 24 MB. Teile den Export auf oder reduziere sehr große Servergrafiken.');
