@@ -187,7 +187,8 @@ async function mapPermissionOverwrites(overwrites, sourceGuildId, guild, roleMap
   return mapped;
 }
 
-async function restoreServerBackup(guild, attachmentUrl) {
+async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', preserveChannelId = null } = {}) {
+  if (!['merge', 'exact'].includes(mode)) throw new Error('Unbekannter Wiederherstellungsmodus.');
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const response = await fetch(attachmentUrl);
   if (!response.ok) throw new Error('Die Backup-Datei konnte nicht heruntergeladen werden.');
@@ -207,7 +208,8 @@ async function restoreServerBackup(guild, attachmentUrl) {
   }
   if (!Array.isArray(backup.roles) || !Array.isArray(backup.channels)) throw new Error('Das Backup ist unvollständig (Rollen/Kanäle fehlen).');
 
-  const counts = { roles: 0, channels: 0, emojis: 0, stickers: 0, updated: 0, skipped: 0, warnings: [] };
+  const counts = { roles: 0, channels: 0, emojis: 0, stickers: 0, updated: 0, skipped: 0, deletedRoles: 0, deletedChannels: 0, warnings: [] };
+  let structureComplete = true;
   const roleMap = new Map([[backup.sourceGuild?.id, guild.id]]);
   const channelMap = new Map();
   const roleByName = [...guild.roles.cache.values()].filter(role => !role.managed && role.id !== guild.id);
@@ -235,6 +237,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
         counts.updated++;
       } else {
         counts.skipped++;
+        structureComplete = false;
       }
       roleMap.set(saved.id, role.id);
       usedRoleIds.add(role.id);
@@ -289,7 +292,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
     ChannelType.GuildStageVoice, ChannelType.GuildForum, ChannelType.GuildMedia
   ]);
   for (const saved of savedChannels.filter(channel => channel.type !== ChannelType.GuildCategory)) {
-    if (!supportedTypes.has(saved.type)) { counts.skipped++; continue; }
+    if (!supportedTypes.has(saved.type)) { counts.skipped++; structureComplete = false; continue; }
     const parentId = saved.parentId ? categoryMap.get(saved.parentId) || null : null;
     let channel = findExisting(saved, parentId);
     const permissionOverwrites = await mapPermissionOverwrites(saved.permissionOverwrites, backup.sourceGuild?.id, guild, roleMap);
@@ -325,6 +328,31 @@ async function restoreServerBackup(guild, attachmentUrl) {
     } catch (error) {
       counts.warnings.push('Kanal "' + saved.name + '": ' + error.message);
     }
+  }
+
+  // Exact mode removes only unmatched structural elements, and only after every backup role/channel was restored.
+  if (mode === 'exact' && structureComplete) {
+    for (const channel of [...guild.channels.cache.values()]) {
+      if (usedChannelIds.has(channel.id) || channel.id === preserveChannelId) continue;
+      try {
+        await channel.delete('BWW-Server-Backup: nicht im exakten Backup enthalten');
+        counts.deletedChannels++;
+      } catch (error) {
+        counts.warnings.push('Zusätzlicher Kanal "' + channel.name + '" konnte nicht gelöscht werden: ' + error.message);
+      }
+    }
+    for (const role of [...guild.roles.cache.values()]) {
+      if (role.id === guild.id || role.managed || usedRoleIds.has(role.id)) continue;
+      try {
+        if (!role.editable) throw new Error('Rolle liegt über der Bot-Rolle oder ist nicht verwaltbar.');
+        await role.delete('BWW-Server-Backup: nicht im exakten Backup enthalten');
+        counts.deletedRoles++;
+      } catch (error) {
+        counts.warnings.push('Zusätzliche Rolle "' + role.name + '" konnte nicht gelöscht werden: ' + error.message);
+      }
+    }
+  } else if (mode === 'exact') {
+    counts.warnings.push('Exakte Bereinigung wurde aus Sicherheitsgründen übersprungen, weil mindestens eine Backup-Rolle oder ein Backup-Kanal nicht vollständig wiederhergestellt werden konnte.');
   }
 
   // Reapply exact role and channel positions after all entities have been created/matched.
