@@ -203,8 +203,6 @@ async function restoreServerBackup(guild, attachmentUrl) {
       reason: 'BWW-Server-Backup wiederherstellen'
     };
     if (saved.unicodeEmoji) roleOptions.unicodeEmoji = saved.unicodeEmoji;
-    const icon = assetBuffer(saved.icon);
-    if (icon) roleOptions.icon = icon;
 
     try {
       if (!role) {
@@ -218,6 +216,11 @@ async function restoreServerBackup(guild, attachmentUrl) {
         counts.skipped++;
       }
       roleMap.set(saved.id, role.id);
+      const icon = assetBuffer(saved.icon);
+      if (icon && role.editable) {
+        try { await role.edit({ icon, reason: 'BWW-Server-Backup: Rollenicon wiederherstellen' }); }
+        catch (error) { counts.warnings.push('Rollenicon "' + saved.name + '": ' + error.message); }
+      }
     } catch (error) {
       counts.warnings.push('Rolle "' + saved.name + '": ' + error.message);
     }
@@ -365,16 +368,19 @@ async function restoreServerBackup(guild, attachmentUrl) {
     if (settings[savedKey]) guildEdit[targetKey] = channelMap.get(settings[savedKey]) || null;
   }
   if (backup.sourceGuild?.name) guildEdit.name = String(backup.sourceGuild.name).slice(0, 100);
-  const guildIcon = assetBuffer(backup.sourceGuild?.icon);
-  const guildBanner = assetBuffer(backup.sourceGuild?.banner);
-  const guildSplash = assetBuffer(backup.sourceGuild?.splash);
-  if (guildIcon) guildEdit.icon = guildIcon;
-  if (guildBanner) guildEdit.banner = guildBanner;
-  if (guildSplash) guildEdit.splash = guildSplash;
   try {
     if (Object.keys(guildEdit).length) await guild.edit(guildEdit, 'BWW-Server-Backup wiederherstellen');
   } catch (error) {
-    counts.warnings.push('Servereinstellungen/Servergrafiken: ' + error.message);
+    counts.warnings.push('Servereinstellungen: ' + error.message);
+  }
+  const guildIcon = assetBuffer(backup.sourceGuild?.icon);
+  const guildBanner = assetBuffer(backup.sourceGuild?.banner);
+  const guildSplash = assetBuffer(backup.sourceGuild?.splash);
+  for (const [label, value] of [['Servericon', guildIcon], ['Serverbanner', guildBanner], ['Server-Splash', guildSplash]]) {
+    if (!value) continue;
+    const key = label === 'Servericon' ? 'icon' : label === 'Serverbanner' ? 'banner' : 'splash';
+    try { await guild.edit({ [key]: value }, 'BWW-Server-Backup: ' + label + ' wiederherstellen'); }
+    catch (error) { counts.warnings.push(label + ': ' + error.message); }
   }
 
   if (backup.bwwSettings && typeof backup.bwwSettings === 'object') {
