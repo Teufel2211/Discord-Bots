@@ -1,4 +1,4 @@
-const { ChannelType, PermissionFlagsBits } = require('discord.js');
+const { ChannelType } = require('discord.js');
 
 const BACKUP_VERSION = 1;
 const MAX_BACKUP_BYTES = 24 * 1024 * 1024;
@@ -93,6 +93,8 @@ async function createServerBackup(guild, settings) {
 
 function mapSettingsReferences(value, channelMap, roleMap, key = '') {
   if (Array.isArray(value)) {
+    if (/roles?ids?$/i.test(key)) return value.map(item => roleMap.get(item) || item);
+    if (/channels?ids?$/i.test(key)) return value.map(item => channelMap.get(item) || item);
     return value.map(item => mapSettingsReferences(item, channelMap, roleMap, key));
   }
   if (!value || typeof value !== 'object') {
@@ -117,6 +119,7 @@ async function downloadAsset(url) {
 }
 
 async function restoreServerBackup(guild, attachmentUrl) {
+  await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const response = await fetch(attachmentUrl);
   if (!response.ok) throw new Error('Die Backup-Datei konnte nicht heruntergeladen werden.');
   const raw = Buffer.from(await response.arrayBuffer());
@@ -189,7 +192,6 @@ async function restoreServerBackup(guild, attachmentUrl) {
     ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement,
     ChannelType.GuildStageVoice, ChannelType.GuildForum, ChannelType.GuildMedia
   ]);
-  const botMember = await guild.members.fetchMe();
   for (const saved of savedChannels.filter(channel => channel.type !== ChannelType.GuildCategory)) {
     if (!supportedTypes.has(saved.type)) { counts.skipped++; continue; }
     const parentId = saved.parentId ? categoryMap.get(saved.parentId) || null : null;
