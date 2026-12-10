@@ -162,6 +162,41 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'welcome-bild') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen das Willkommensbild ändern.', ...EPHEMERAL });
+    const uploaded = interaction.options.getAttachment('bild', true);
+    const storageChannel = interaction.options.getChannel('speicherkanal', true);
+    if (!uploaded.contentType?.startsWith('image/')) return interaction.reply({ content: '❌ Bitte eine gültige Bilddatei (PNG, JPG, GIF oder WEBP) hochladen.', ...EPHEMERAL });
+    if (uploaded.size > 10 * 1024 * 1024) return interaction.reply({ content: '❌ Das Bild darf maximal 10 MB groß sein.', ...EPHEMERAL });
+    if (!storageChannel.isTextBased() || !storageChannel.messages) return interaction.reply({ content: '❌ Der Speicherkanal muss ein normaler Textkanal sein.', ...EPHEMERAL });
+    const botMember = await interaction.guild.members.fetchMe();
+    const permissions = storageChannel.permissionsFor(botMember);
+    if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles])) return interaction.reply({ content: '❌ Im Speicherkanal benötige ich „Kanal ansehen“, „Nachrichten senden“ und „Dateien anhängen“.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const response = await fetch(uploaded.url);
+      if (!response.ok) throw new Error('Der Discord-Upload konnte nicht heruntergeladen werden.');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Die Bilddatei ist leer oder größer als 10 MB.');
+      const extension = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' })[uploaded.contentType] || 'img';
+      const storedMessage = await storageChannel.send({
+        content: '🖼️ **BWW – gespeichertes Willkommensbild**\n-# Dieses Bild wird automatisch am Ende der Willkommensnachricht angezeigt.',
+        files: [{ attachment: bytes, name: 'bww-welcome-image.' + extension }]
+      });
+      const oldChannelId = config.welcome?.imageChannelId;
+      const oldMessageId = config.welcome?.imageMessageId;
+      config.welcome = { ...(config.welcome || {}), imageChannelId: storageChannel.id, imageMessageId: storedMessage.id };
+      await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+      if (oldChannelId && oldMessageId && (oldChannelId !== storageChannel.id || oldMessageId !== storedMessage.id)) {
+        const oldChannel = await client.channels.fetch(oldChannelId).catch(() => null);
+        if (oldChannel?.messages) await oldChannel.messages.delete(oldMessageId).catch(() => {});
+      }
+      return interaction.editReply({ content: '✅ Das Willkommensbild wurde hochgeladen und gespeichert. Es erscheint ab sofort ganz unten in jeder neuen Willkommensnachricht. Speicherort: ' + storageChannel + '.' });
+    } catch (error) {
+      console.error('[BWW Welcome] Bild-Upload fehlgeschlagen:', error.stack || error.message);
+      return interaction.editReply({ content: '❌ Das Willkommensbild konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 300) });
+    }
+  }
   if (command !== 'setup-logs') void logCommand(client, interaction, config);
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
