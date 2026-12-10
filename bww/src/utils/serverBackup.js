@@ -251,6 +251,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
         catch (error) { counts.warnings.push('Rollenicon "' + saved.name + '": ' + error.message); }
       }
     } catch (error) {
+      structureComplete = false;
       counts.warnings.push('Rolle "' + saved.name + '": ' + error.message);
     }
   }
@@ -283,6 +284,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
       categoryMap.set(saved.id, channel.id);
       usedChannelIds.add(channel.id);
     } catch (error) {
+      structureComplete = false;
       counts.warnings.push('Kategorie "' + saved.name + '": ' + error.message);
     }
   }
@@ -326,6 +328,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
       channelMap.set(saved.id, channel.id);
       usedChannelIds.add(channel.id);
     } catch (error) {
+      structureComplete = false;
       counts.warnings.push('Kanal "' + saved.name + '": ' + error.message);
     }
   }
