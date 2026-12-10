@@ -128,9 +128,10 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 Administratoren können die unterstützte Serverstruktur als gzip-komprimierte JSON-Datei exportieren und auf einem anderen Server wiederherstellen:
 
 - `/server-backup` – erstellt eine private `.json.gz`-Datei. Das Backup wird nicht in Supabase abgelegt.
-- `/server-restore datei:<Backup.json.gz>` – stellt die gespeicherte Serverstruktur und BWW-Guild-Konfiguration wieder her.
+- `/server-restore datei:<Backup.json.gz> modus:merge` – gleicht die gespeicherte Serverstruktur ab, ohne zusätzliche Elemente zu löschen.
+- `/server-restore datei:<Backup.json.gz> modus:exact` – stellt die Backup-Struktur wieder her und löscht anschließend zusätzliche Rollen und Kanäle. Der Kanal, in dem der Restore gestartet wurde, bleibt für die Rückmeldung bestehen. Die Bereinigung wird vollständig übersprungen, wenn nicht alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten.
 - Enthalten sind Rollen samt Berechtigungen und Positionen, Kanäle/Kategorien samt Reihenfolge und unterstützten Optionen, Rollen- und vorhandene Mitglieder-Berechtigungsüberschreibungen, Emojis, Sticker, Servername/-grafiken und unterstützte Servereinstellungen.
-- Vorhandene Elemente gleichen Namens werden aktualisiert; fehlende Elemente werden angelegt. Rollen- und Kanalpositionen werden nach dem Anlegen erneut angewendet.
+- Vorhandene passende Elemente werden aktualisiert; fehlende Elemente werden angelegt. Rollen- und Kanalpositionen werden nach dem Anlegen erneut angewendet. Der Modus `exact` entfernt nicht im Backup enthaltene, nicht verwaltete Rollen und zusätzliche Kanäle; dies kann auch Rollenmitgliedschaften und Kanalinhalte auf dem Zielserver betreffen.
 - Die BWW-Guild-Konfiguration wird mit einem einzigen Upsert in der bestehenden `bww_guild_settings`-Zeile wiederhergestellt. Es werden keine Backup-Tabellen, Backup-Historien oder Storage-Dateien in Supabase angelegt.
 - Nicht vollständig übertragbar sind Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts, Discord-interne Daten sowie Einstellungen, die Discord wegen fehlender Features oder Berechtigungen nicht freigibt. Mitgliederbezogene Overwrites können nur wiederhergestellt werden, wenn das betreffende Mitglied auch auf dem Zielserver vorhanden ist.
 
