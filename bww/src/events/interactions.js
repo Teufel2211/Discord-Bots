@@ -1,4 +1,4 @@
-const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, lookupRobloxUser, syncDiscordUser } = require('../utils/rover');
@@ -169,6 +169,7 @@ module.exports = async (interaction, client) => {
     try {
       const backup = await createServerBackup(interaction.guild, config, {
         includeMessages: interaction.options.getBoolean('nachrichten') !== false,
+        messageContentEnabled: client.options.intents.has(GatewayIntentBits.MessageContent),
         messageLimitPerChannel: interaction.options.getInteger('nachrichten_limit') || 1000,
         includeMembers: interaction.options.getBoolean('mitglieder') !== false,
         includeExtended: interaction.options.getBoolean('weitere_daten') !== false
