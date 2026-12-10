@@ -235,7 +235,7 @@ async function createServerBackup(guild, settings, { includeMessages = false } =
   if (compressed.length > MAX_BACKUP_BYTES) {
     throw new Error('Das komprimierte Backup ist größer als 24 MB. Teile den Export auf oder reduziere sehr große Servergrafiken.');
   }
-  return compressed;
+  return { buffer: compressed, messageStats: messageArchive };
 }
 
 function mapSettingsReferences(value, channelMap, roleMap, key = '') {
@@ -496,7 +496,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
             }
             files.push({ attachment: bytes, name: String(attachment.name || 'attachment').slice(0, 100), description: attachment.description || undefined });
           }
-          const authorName = String(savedMessage.author?.displayName || savedMessage.author?.username || 'Unbekannt').replace(/@/g, '@\\u200b').slice(0, 80);
+          const authorName = String(savedMessage.author?.displayName || savedMessage.author?.username || 'Unbekannt').replace(/@/g, '@\u200b').slice(0, 80);
           const timestamp = savedMessage.createdAt ? new Date(savedMessage.createdAt).toISOString() : 'Zeitstempel unbekannt';
           const archiveEmbed = {
             color: 0x5865F2,
