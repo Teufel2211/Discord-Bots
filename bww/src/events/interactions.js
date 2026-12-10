@@ -167,7 +167,8 @@ module.exports = async (interaction, client) => {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup erstellen.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
     try {
-      const buffer = await createServerBackup(interaction.guild, config);
+      const includeMessages = interaction.options.getBoolean('nachrichten') ?? false;
+      const buffer = await createServerBackup(interaction.guild, config, { includeMessages });
       const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
       const attachment = new AttachmentBuilder(buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
       return interaction.editReply({
@@ -186,7 +187,8 @@ module.exports = async (interaction, client) => {
     await interaction.deferReply({ ...EPHEMERAL });
     try {
       const mode = interaction.options.getString('modus', true);
-      const result = await restoreServerBackup(interaction.guild, file.url, { mode, preserveChannelId: interaction.channelId });
+      const restoreMessages = interaction.options.getBoolean('nachrichten') ?? true;
+      const result = await restoreServerBackup(interaction.guild, file.url, { mode, preserveChannelId: interaction.channelId, restoreMessages });
       const warningText = result.warnings.length
         ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n')
         : '';
@@ -199,9 +201,11 @@ module.exports = async (interaction, client) => {
           '• Aktualisiert: **' + result.updated + '**\n' +
           '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
           '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
-          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' +
+          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\\n' +
+          '• Archivnachrichten wiederhergestellt: **' + result.messagesRestored + '**\\n' +
+          '• Nachrichten/Anhänge übersprungen: **' + result.messagesSkipped + '**' +
           warningText +
-          '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
+          '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Originale Autorenkonten und Zeitstempel können nicht übernommen werden; Nachrichten werden als Bot-Archivnachrichten angelegt. Mitgliederkonten, Rollenmitgliedschaften und Einladungen bleiben nicht übertragbar.'
       });
     } catch (error) {
       console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
