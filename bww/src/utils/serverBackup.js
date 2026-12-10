@@ -98,7 +98,7 @@ async function snapshotChannelMessages(channels) {
           const attachments = [];
           for (const attachment of message.attachments.values()) {
             const saved = {
-              name: String(attachment.name || 'attachment').replace(/[\\/\\0]/g, '_').slice(0, 100),
+              name: String(attachment.name || 'attachment').replace(/[\/\\\0]/g, '_').slice(0, 100),
               contentType: attachment.contentType || null,
               size: attachment.size || 0,
               description: attachment.description || null,
@@ -473,13 +473,13 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
   }
 
   if (restoreMessages && Array.isArray(backup.messageArchive?.channels)) {
-    for (const savedChannel of backup.messageArchive.channels) {
+    await Promise.all(backup.messageArchive.channels.map(async savedChannel => {
       const targetId = channelMap.get(savedChannel.channelId) || (backup.sourceGuild?.id === guild.id ? savedChannel.channelId : null);
       const target = targetId ? await guild.channels.fetch(targetId).catch(() => null) : null;
       if (!target?.send) {
         counts.messagesSkipped += savedChannel.messages?.length || 0;
         counts.warnings.push('Nachrichtenkanal "' + (savedChannel.channelName || savedChannel.channelId) + '" wurde nicht gefunden oder ist nicht beschreibbar.');
-        continue;
+        return;
       }
       for (const savedMessage of savedChannel.messages || []) {
         try {
@@ -521,7 +521,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
           if (counts.warnings.length < 50) counts.warnings.push('Nachricht aus #' + (savedChannel.channelName || savedChannel.channelId) + ' konnte nicht wiederhergestellt werden: ' + String(error.message || error).slice(0, 160));
         }
       }
-    }
+    }));
   } else if (restoreMessages && backup.messageArchive?.channels?.length) {
     counts.warnings.push('Nachrichtenarchiv ist im Backup nicht vorhanden oder beschädigt.');
   }
