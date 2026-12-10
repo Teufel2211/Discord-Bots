@@ -70,7 +70,98 @@ function channelSnapshot(channel) {
   return saved;
 }
 
-async function createServerBackup(guild, settings) {
+const MAX_MESSAGES_TOTAL = 5000;
+const MAX_MESSAGES_PER_CHANNEL = 500;
+const MAX_MESSAGE_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const MAX_MESSAGE_ATTACHMENT_TOTAL = 12 * 1024 * 1024;
+
+async function snapshotChannelMessages(channels) {
+  const output = [];
+  const warnings = [];
+  let totalMessages = 0;
+  let attachmentBytes = 0;
+  let savedAttachments = 0;
+  for (const channel of channels) {
+    if (totalMessages >= MAX_MESSAGES_TOTAL) {
+      warnings.push('Gesamtlimit von ' + MAX_MESSAGES_TOTAL + ' Nachrichten erreicht; weitere Kanäle wurden ausgelassen.');
+      break;
+    }
+    if (!channel?.messages?.fetch || !channel.viewable) continue;
+    const channelArchive = { channelId: channel.id, channelName: channel.name, messages: [] };
+    let before;
+    try {
+      while (channelArchive.messages.length < MAX_MESSAGES_PER_CHANNEL && totalMessages < MAX_MESSAGES_TOTAL) {
+        const batch = await channel.messages.fetch({ limit: Math.min(100, MAX_MESSAGES_PER_CHANNEL - channelArchive.messages.length, MAX_MESSAGES_TOTAL - totalMessages), ...(before ? { before } : {}) });
+        if (!batch.size) break;
+        const ordered = [...batch.values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+        for (const message of ordered) {
+          const attachments = [];
+          for (const attachment of message.attachments.values()) {
+            const saved = {
+              name: String(attachment.name || 'attachment').replace(/[\\/\\0]/g, '_').slice(0, 100),
+              contentType: attachment.contentType || null,
+              size: attachment.size || 0,
+              description: attachment.description || null,
+              data: null
+            };
+            if (attachment.size > MAX_MESSAGE_ATTACHMENT_BYTES || attachmentBytes + attachment.size > MAX_MESSAGE_ATTACHMENT_TOTAL) {
+              saved.skipped = 'Anhang-Limit überschritten';
+              attachments.push(saved);
+              continue;
+            }
+            try {
+              const response = await fetch(attachment.url, { signal: AbortSignal.timeout(10000) });
+              if (!response.ok) throw new Error('HTTP ' + response.status);
+              const bytes = Buffer.from(await response.arrayBuffer());
+              if (!bytes.length || bytes.length > MAX_MESSAGE_ATTACHMENT_BYTES || attachmentBytes + bytes.length > MAX_MESSAGE_ATTACHMENT_TOTAL) {
+                saved.skipped = 'Anhang zu groß oder Gesamtlimit überschritten';
+              } else {
+                saved.data = bytes.toString('base64');
+                attachmentBytes += bytes.length;
+                savedAttachments++;
+              }
+            } catch (error) {
+              saved.skipped = 'Download fehlgeschlagen: ' + String(error.message || error).slice(0, 100);
+            }
+            attachments.push(saved);
+          }
+          channelArchive.messages.push({
+            id: message.id,
+            author: {
+              id: message.author?.id || null,
+              username: message.author?.username || 'Unbekannt',
+              displayName: message.member?.displayName || message.author?.globalName || message.author?.username || 'Unbekannt',
+              bot: Boolean(message.author?.bot)
+            },
+            content: message.content || '',
+            createdAt: message.createdAt?.toISOString?.() || null,
+            editedAt: message.editedAt?.toISOString?.() || null,
+            pinned: Boolean(message.pinned),
+            embeds: message.embeds.slice(0, 10).map(embed => embed.toJSON()),
+            attachments,
+            reactions: message.reactions.cache.map(reaction => ({
+              id: reaction.emoji.id || null,
+              name: reaction.emoji.name || null,
+              animated: Boolean(reaction.emoji.animated)
+            }))
+          });
+          totalMessages++;
+        }
+        before = batch.last()?.id;
+        if (batch.size < 1 || !before) break;
+      }
+    } catch (error) {
+      warnings.push('Nachrichten in #' + channel.name + ' konnten nicht vollständig gelesen werden: ' + String(error.message || error).slice(0, 180));
+    }
+    if (channelArchive.messages.length) output.push(channelArchive);
+    if (channelArchive.messages.length >= MAX_MESSAGES_PER_CHANNEL) {
+      warnings.push('Limit von ' + MAX_MESSAGES_PER_CHANNEL + ' Nachrichten in #' + channel.name + ' erreicht.');
+    }
+  }
+  return { channels: output, totalMessages, savedAttachments, attachmentBytes, warnings };
+}
+
+async function createServerBackup(guild, settings, { includeMessages = false } = {}) {
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const roles = [];
   for (const role of guild.roles.cache
@@ -88,6 +179,12 @@ async function createServerBackup(guild, settings) {
     .filter(channel => channel.type !== ChannelType.DM)
     .map(channelSnapshot)
     .sort((a, b) => a.position - b.position);
+
+  const messageArchive = includeMessages
+    ? await snapshotChannelMessages([...guild.channels.cache.values()].filter(channel =>
+      [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)
+    ).sort((a, b) => a.position - b.position))
+    : { channels: [], totalMessages: 0, savedAttachments: 0, attachmentBytes: 0, warnings: [] };
 
   const emojis = [];
   for (const emoji of guild.emojis.cache.values()) {
@@ -129,6 +226,7 @@ async function createServerBackup(guild, settings) {
       premiumProgressBarEnabled: guild.premiumProgressBarEnabled
     },
     roles, channels, emojis, stickers,
+    messageArchive,
     bwwSettings: settings
   };
 
@@ -187,7 +285,7 @@ async function mapPermissionOverwrites(overwrites, sourceGuildId, guild, roleMap
   return mapped;
 }
 
-async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', preserveChannelId = null } = {}) {
+async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', preserveChannelId = null, restoreMessages = true } = {}) {
   if (!['merge', 'exact'].includes(mode)) throw new Error('Unbekannter Wiederherstellungsmodus.');
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const response = await fetch(attachmentUrl);
@@ -208,7 +306,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
   }
   if (!Array.isArray(backup.roles) || !Array.isArray(backup.channels)) throw new Error('Das Backup ist unvollständig (Rollen/Kanäle fehlen).');
 
-  const counts = { roles: 0, channels: 0, emojis: 0, stickers: 0, updated: 0, skipped: 0, deletedRoles: 0, deletedChannels: 0, warnings: [] };
+  const counts = { roles: 0, channels: 0, emojis: 0, stickers: 0, updated: 0, skipped: 0, deletedRoles: 0, deletedChannels: 0, messagesRestored: 0, messagesSkipped: 0, warnings: [] };
   let structureComplete = true;
   const roleMap = new Map([[backup.sourceGuild?.id, guild.id]]);
   const channelMap = new Map();
@@ -372,6 +470,60 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
   if (channelPositions.length) {
     try { await guild.channels.setPositions(channelPositions); }
     catch (error) { counts.warnings.push('Kanalreihenfolge: ' + error.message); }
+  }
+
+  if (restoreMessages && Array.isArray(backup.messageArchive?.channels)) {
+    for (const savedChannel of backup.messageArchive.channels) {
+      const targetId = channelMap.get(savedChannel.channelId) || (backup.sourceGuild?.id === guild.id ? savedChannel.channelId : null);
+      const target = targetId ? await guild.channels.fetch(targetId).catch(() => null) : null;
+      if (!target?.send) {
+        counts.messagesSkipped += savedChannel.messages?.length || 0;
+        counts.warnings.push('Nachrichtenkanal "' + (savedChannel.channelName || savedChannel.channelId) + '" wurde nicht gefunden oder ist nicht beschreibbar.');
+        continue;
+      }
+      for (const savedMessage of savedChannel.messages || []) {
+        try {
+          const files = [];
+          for (const attachment of savedMessage.attachments || []) {
+            if (!attachment.data) {
+              if (attachment.skipped) counts.messagesSkipped++;
+              continue;
+            }
+            const bytes = Buffer.from(attachment.data, 'base64');
+            if (!bytes.length || bytes.length > MAX_MESSAGE_ATTACHMENT_BYTES) {
+              counts.messagesSkipped++;
+              continue;
+            }
+            files.push({ attachment: bytes, name: String(attachment.name || 'attachment').slice(0, 100), description: attachment.description || undefined });
+          }
+          const authorName = String(savedMessage.author?.displayName || savedMessage.author?.username || 'Unbekannt').replace(/@/g, '@\\u200b').slice(0, 80);
+          const timestamp = savedMessage.createdAt ? new Date(savedMessage.createdAt).toISOString() : 'Zeitstempel unbekannt';
+          const archiveEmbed = {
+            color: 0x5865F2,
+            author: { name: 'Archivierte Nachricht von ' + authorName },
+            footer: { text: 'Originalzeit: ' + timestamp + (savedMessage.author?.id ? ' · Benutzer-ID: ' + savedMessage.author.id : '') }
+          };
+          const embeds = [archiveEmbed, ...(savedMessage.embeds || []).slice(0, 9)];
+          const created = await target.send({
+            content: savedMessage.content || undefined,
+            embeds,
+            files: files.slice(0, 10),
+            allowedMentions: { parse: [] }
+          });
+          for (const reaction of (savedMessage.reactions || []).slice(0, 20)) {
+            const emoji = reaction.id ? (reaction.animated ? '<a:' + reaction.name + ':' + reaction.id + '>' : '<:' + reaction.name + ':' + reaction.id + '>') : reaction.name;
+            if (emoji) await created.react(emoji).catch(() => {});
+          }
+          if (savedMessage.pinned) await created.pin().catch(() => {});
+          counts.messagesRestored++;
+        } catch (error) {
+          counts.messagesSkipped++;
+          if (counts.warnings.length < 50) counts.warnings.push('Nachricht aus #' + (savedChannel.channelName || savedChannel.channelId) + ' konnte nicht wiederhergestellt werden: ' + String(error.message || error).slice(0, 160));
+        }
+      }
+    }
+  } else if (restoreMessages && backup.messageArchive?.channels?.length) {
+    counts.warnings.push('Nachrichtenarchiv ist im Backup nicht vorhanden oder beschädigt.');
   }
 
   for (const saved of backup.emojis || []) {
