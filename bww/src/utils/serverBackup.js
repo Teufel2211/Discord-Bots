@@ -166,6 +166,27 @@ function assetBuffer(asset) {
   return bytes;
 }
 
+async function mapPermissionOverwrites(overwrites, sourceGuildId, guild, roleMap) {
+  const mapped = [];
+  for (const overwrite of overwrites || []) {
+    let targetId = null;
+    if (overwrite.id === sourceGuildId) targetId = guild.id;
+    else if (roleMap.has(overwrite.id)) targetId = roleMap.get(overwrite.id);
+    else if (overwrite.type === 1) {
+      const member = await guild.members.fetch(overwrite.id).catch(() => null);
+      if (member) targetId = member.id;
+    }
+    if (!targetId) continue;
+    mapped.push({
+      id: targetId,
+      type: overwrite.type,
+      allow: permissionValue(overwrite.allow),
+      deny: permissionValue(overwrite.deny)
+    });
+  }
+  return mapped;
+}
+
 async function restoreServerBackup(guild, attachmentUrl) {
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const response = await fetch(attachmentUrl);
@@ -238,15 +259,17 @@ async function restoreServerBackup(guild, attachmentUrl) {
 
   for (const saved of savedChannels.filter(channel => channel.type === ChannelType.GuildCategory)) {
     let channel = findExisting(saved, null);
+    const permissionOverwrites = await mapPermissionOverwrites(saved.permissionOverwrites, backup.sourceGuild?.id, guild, roleMap);
     try {
       if (!channel) {
         channel = await guild.channels.create({
           name: String(saved.name).slice(0, 100), type: ChannelType.GuildCategory,
+          permissionOverwrites,
           reason: 'BWW-Server-Backup wiederherstellen'
         });
         counts.channels++;
       } else {
-        await channel.edit({ name: String(saved.name).slice(0, 100), reason: 'BWW-Server-Backup wiederherstellen' });
+        await channel.edit({ name: String(saved.name).slice(0, 100), permissionOverwrites, reason: 'BWW-Server-Backup wiederherstellen' });
         counts.updated++;
       }
       channelMap.set(saved.id, channel.id);
@@ -264,21 +287,7 @@ async function restoreServerBackup(guild, attachmentUrl) {
     if (!supportedTypes.has(saved.type)) { counts.skipped++; continue; }
     const parentId = saved.parentId ? categoryMap.get(saved.parentId) || null : null;
     let channel = findExisting(saved, parentId);
-    const permissionOverwrites = [];
-    for (const overwrite of saved.permissionOverwrites || []) {
-      let targetId = null;
-      if (overwrite.id === backup.sourceGuild?.id) targetId = guild.id;
-      else if (roleMap.has(overwrite.id)) targetId = roleMap.get(overwrite.id);
-      else if (overwrite.type === 1) {
-        const member = await guild.members.fetch(overwrite.id).catch(() => null);
-        if (member) targetId = member.id;
-      }
-      if (!targetId) continue;
-      permissionOverwrites.push({
-        id: targetId, type: overwrite.type,
-        allow: permissionValue(overwrite.allow), deny: permissionValue(overwrite.deny)
-      });
-    }
+    const permissionOverwrites = await mapPermissionOverwrites(saved.permissionOverwrites, backup.sourceGuild?.id, guild, roleMap);
 
     const options = {
       name: String(saved.name).slice(0, 100),
