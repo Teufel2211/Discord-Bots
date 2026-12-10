@@ -125,17 +125,22 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 ## Server-Backup und Wiederherstellung
 
-Administratoren können die unterstützte Serverstruktur als gzip-komprimierte JSON-Datei exportieren und auf einem anderen Server wiederherstellen:
+Administratoren können die unterstützte Serverstruktur und zusätzliche Serverdaten als gzip-komprimierte JSON-Datei exportieren:
 
-- `/server-backup` – erstellt eine private `.json.gz`-Datei. Das Backup wird nicht in Supabase abgelegt.
-- `/server-restore datei:<Backup.json.gz> modus:merge` – gleicht die gespeicherte Serverstruktur ab, ohne zusätzliche Elemente zu löschen.
-- `/server-restore datei:<Backup.json.gz> modus:exact` – stellt die Backup-Struktur wieder her und löscht anschließend zusätzliche Rollen und Kanäle. Der Kanal, in dem der Restore gestartet wurde, bleibt für die Rückmeldung bestehen. Die Bereinigung wird vollständig übersprungen, wenn nicht alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten.
-- Enthalten sind Rollen samt Berechtigungen und Positionen, Kanäle/Kategorien samt Reihenfolge und unterstützten Optionen, Rollen- und vorhandene Mitglieder-Berechtigungsüberschreibungen, Emojis, Sticker, Servername/-grafiken und unterstützte Servereinstellungen.
-- Vorhandene passende Elemente werden aktualisiert; fehlende Elemente werden angelegt. Rollen- und Kanalpositionen werden nach dem Anlegen erneut angewendet. Der Modus `exact` entfernt nicht im Backup enthaltene, nicht verwaltete Rollen und zusätzliche Kanäle; dies kann auch Rollenmitgliedschaften und Kanalinhalte auf dem Zielserver betreffen.
-- Die BWW-Guild-Konfiguration wird mit einem einzigen Upsert in der bestehenden `bww_guild_settings`-Zeile wiederhergestellt. Es werden keine Backup-Tabellen, Backup-Historien oder Storage-Dateien in Supabase angelegt.
-- Nicht vollständig übertragbar sind Nachrichtenverläufe, Mitgliederkonten und Rollenmitgliedschaften, Einladungen, Server-Boosts, Discord-interne Daten sowie Einstellungen, die Discord wegen fehlender Features oder Berechtigungen nicht freigibt. Mitgliederbezogene Overwrites können nur wiederhergestellt werden, wenn das betreffende Mitglied auch auf dem Zielserver vorhanden ist.
+- `/server-backup` erstellt eine private `.json.gz`-Datei. Die optionalen Einstellungen `nachrichten`, `mitglieder` und `weitere_daten` sind standardmäßig aktiviert.
+- `nachrichten_limit` begrenzt den Export auf bis zu 2.000 Nachrichten je Kanal. Zusätzlich gilt ein globales Limit von 15.000 Nachrichten pro Backup. Aktive und bis zu 100 öffentliche archivierte Threads je Forum-/Textkanal werden versucht.
+- Nachrichten werden mit Autor-ID/Anzeigename, Inhalt, Zeitstempeln, Embeds, Reaktionen, Referenzen und Anhang-Metadaten gespeichert. Anhänge bis 2 MB pro Datei und insgesamt maximal 12 MB werden zusätzlich eingebettet. Dafür muss `BWW_MESSAGE_CONTENT_INTENT=true` in der Bot-Umgebung gesetzt und der privilegierte **Message Content Intent** im Discord Developer Portal aktiviert sein; andernfalls wird der Nachrichtenexport mit einem Hinweis übersprungen.
+- `/server-restore datei:<Backup.json.gz> modus:merge` gleicht die gespeicherte Struktur ab, ohne zusätzliche Elemente zu löschen.
+- `/server-restore datei:<Backup.json.gz> modus:exact` stellt die Backup-Struktur wieder her und löscht anschließend zusätzliche Rollen und Kanäle. Der Kanal des Restore-Aufrufs bleibt bestehen. Die Bereinigung wird übersprungen, wenn Rollen/Kanäle nicht vollständig wiederhergestellt werden konnten.
+- Mitglieder-Nicknames, vorhandene Rollenmitgliedschaften und noch aktive Timeouts werden anhand der Discord-Benutzer-ID übernommen, sofern das Mitglied auch auf dem Zielserver vorhanden ist.
+- Geplante Events, AutoMod-Regeln und Webhooks werden – soweit Discord API, Zielserver und Bot-Berechtigungen es zulassen – neu erstellt. Einladungen erhalten neue Codes. Gesicherte Bans werden auf dem Zielserver erneut angewendet.
+- Nachrichten werden nicht als echte Originalnachrichten mit ursprünglicher Discord-Autorschaft veröffentlicht. Stattdessen werden sie in einer für normale Mitglieder verborgenen Kategorie `Archivierte Verläufe` als herunterladbare TXT- und JSON-Transkripte abgelegt. Das Archiv enthält die ursprünglichen IDs, Autoren, Zeitstempel und die gesicherten Anhangdaten.
+- Enthalten sind außerdem Rollen samt Berechtigungen und Positionen, Kanäle/Kategorien samt Reihenfolge und unterstützten Optionen, Berechtigungsüberschreibungen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und BWW-Guild-Konfiguration.
+- Backups werden nicht in Supabase abgelegt. Die BWW-Guild-Konfiguration wird bei Restore weiterhin mit einem einzelnen Upsert in der bestehenden `bww_guild_settings`-Zeile aktualisiert. Es entstehen keine Backup-Tabellen, Backup-Historien oder Storage-Dateien.
 
-Für den Export benötigt der Bot Lesezugriff auf Rollen, Kanäle, Emojis und Sticker. Für die Wiederherstellung werden die entsprechenden Verwaltungsrechte benötigt. Der Bot muss hoch genug in der Rollenliste stehen, um die zu ändernden Rollen zu verwalten.
+Nicht vollständig übertragbar sind Discord-interne IDs, alte Einladungs-Codes, Mitgliedskonten, ursprüngliche Nachrichten als echte Discord-Nachrichten, DMs, private Threads ohne Zugriff, Boosts, Integrationen und nicht von Discord freigegebene Serverfunktionen. Mitglieder, die nicht auf dem Zielserver vorhanden sind, können nicht hinzugefügt werden. Berechtigungen, Features, Limits und Rollen-Hierarchie des Zielservers können einzelne Wiederherstellungen verhindern. Das Backup ist auf 24 MB komprimierte und 100 MB entpackte Daten begrenzt.
+
+Der Bot benötigt für den Export je nach gewähltem Umfang Lesezugriff auf Nachrichtenverläufe, Mitglieder, Einladungen, geplante Events, Bans, Webhooks und AutoMod. Für die Wiederherstellung werden die entsprechenden Verwaltungsrechte benötigt. Nachrichtenarchive sind absichtlich nur für Administratoren sichtbar.
 
 ## Slash-Commands
 

@@ -1,10 +1,11 @@
 const { ChannelType } = require('discord.js');
+const { createExtrasSnapshot, restoreExtras } = require('./serverBackupExtras');
 const zlib = require('node:zlib');
 const { promisify } = require('node:util');
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
-const BACKUP_VERSION = 2;
+const BACKUP_VERSION = 3;
 const MAX_BACKUP_BYTES = 24 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 
@@ -70,7 +71,7 @@ function channelSnapshot(channel) {
   return saved;
 }
 
-async function createServerBackup(guild, settings) {
+async function createServerBackup(guild, settings, options = {}) {
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const roles = [];
   for (const role of guild.roles.cache
@@ -105,6 +106,7 @@ async function createServerBackup(guild, settings) {
     });
   }
 
+  const extras = await createExtrasSnapshot(guild, options);
   const backup = {
     format: 'BWW_DISCORD_SERVER_BACKUP',
     version: BACKUP_VERSION,
@@ -129,15 +131,27 @@ async function createServerBackup(guild, settings) {
       premiumProgressBarEnabled: guild.premiumProgressBarEnabled
     },
     roles, channels, emojis, stickers,
+    extras,
     bwwSettings: settings
   };
 
   const json = Buffer.from(JSON.stringify(backup), 'utf8');
+  if (json.length > MAX_UNCOMPRESSED_BYTES) throw new Error('Das unkomprimierte Backup ist größer als 100 MB. Reduziere Nachrichtenlimit oder Umfang.');
   const compressed = await gzip(json, { level: 9, memLevel: 9 });
   if (compressed.length > MAX_BACKUP_BYTES) {
     throw new Error('Das komprimierte Backup ist größer als 24 MB. Teile den Export auf oder reduziere sehr große Servergrafiken.');
   }
-  return compressed;
+  return {
+    buffer: compressed,
+    summary: {
+      messages: extras.messageCount || 0,
+      members: Array.isArray(extras.members) ? extras.members.length : 0,
+      invites: Array.isArray(extras.invites) ? extras.invites.length : 0,
+      events: Array.isArray(extras.scheduledEvents) ? extras.scheduledEvents.length : 0,
+      bans: Array.isArray(extras.bans) ? extras.bans.length : 0,
+      warnings: extras.captureWarnings || []
+    }
+  };
 }
 
 function mapSettingsReferences(value, channelMap, roleMap, key = '') {
@@ -203,7 +217,7 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
   if (json.length > MAX_UNCOMPRESSED_BYTES) throw new Error('Das entpackte Backup ist größer als 100 MB.');
   let backup;
   try { backup = JSON.parse(json.toString('utf8')); } catch { throw new Error('Die Datei enthält kein gültiges Backup-JSON.'); }
-  if (backup?.format !== 'BWW_DISCORD_SERVER_BACKUP' || ![1, BACKUP_VERSION].includes(backup.version)) {
+  if (backup?.format !== 'BWW_DISCORD_SERVER_BACKUP' || ![1, 2, BACKUP_VERSION].includes(backup.version)) {
     throw new Error('Unbekanntes Backup-Format oder nicht unterstützte Backup-Version.');
   }
   if (!Array.isArray(backup.roles) || !Array.isArray(backup.channels)) throw new Error('Das Backup ist unvollständig (Rollen/Kanäle fehlen).');
@@ -441,6 +455,10 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
     }
   }
 
+  const extraCounts = await restoreExtras(guild, backup.extras, roleMap, channelMap);
+  counts.warnings.push(...extraCounts.warnings);
+  delete extraCounts.warnings;
+  Object.assign(counts, extraCounts);
   return counts;
 }
 
