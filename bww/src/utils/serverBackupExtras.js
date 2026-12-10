@@ -276,6 +276,13 @@ async function restoreMessageArchive(guild, archive, counts) {
       return [header, message.content || '[kein Textinhalt]', attachments, embeds].filter(Boolean).join('\n');
     }).join('\n\n');
     const textParts = splitBuffer(Buffer.from(readableTranscript || 'Keine Nachrichten im Export enthalten.', 'utf8'));
+    for (let index = 0; index < textParts.length; index++) {
+      const textSuffix = textParts.length > 1 ? '-' + String(index + 1).padStart(3, '0') : '';
+      await channel.send({
+        content: '📄 **Lesbares Nachrichtenprotokoll: #' + source.name + '** · Teil ' + (index + 1) + '/' + textParts.length,
+        files: [new AttachmentBuilder(textParts[index], { name: safeName(source.name) + textSuffix + '.messages.txt' })]
+      });
+    }
     for (let index = 0; index < parts.length; index++) {
       const suffix = parts.length > 1 ? '-' + String(index + 1).padStart(3, '0') : '';
       await channel.send({
