@@ -220,7 +220,12 @@ const commands = [
     { name: 'farbe', description: 'Neue Embed-Farbe als HEX, z. B. #5865F2', type: 3, required: false },
     { name: 'footer', description: 'Neuer Footer-Text', type: 3, required: false }
   ]},
-  { name: 'server-backup', description: 'Sichert Serverstruktur komprimiert als Datei.' },
+  { name: 'server-backup', description: 'Sichert Serverstruktur, Nachrichten und weitere Serverdaten komprimiert als Datei.', options: [
+    { name: 'nachrichten', description: 'Nachrichtenverläufe mitsichern (Standard: ja)', type: 5, required: false },
+    { name: 'nachrichten_limit', description: 'Maximale Nachrichten je Kanal (Standard: 1000, maximal: 2000)', type: 4, required: false, min_value: 1, max_value: 2000 },
+    { name: 'mitglieder', description: 'Mitglieder, Nicknames und Rollenmitgliedschaften sichern (Standard: ja)', type: 5, required: false },
+    { name: 'weitere_daten', description: 'Einladungen, Events, Bans, Webhooks und AutoMod sichern (Standard: ja)', type: 5, required: false }
+  ]},
   { name: 'server-restore', description: 'Stellt Serverstruktur wieder her; exakt löscht zusätzliche Rollen und Kanäle.', options: [
     { name: 'datei', description: 'JSON-Backup-Datei', type: 11, required: true },
     { name: 'modus', description: 'Abgleichen oder exakt spiegeln (löscht zusätzliche Rollen/Kanäle)', type: 3, required: true, choices: [
