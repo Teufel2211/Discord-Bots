@@ -280,6 +280,15 @@ function welcomeComponents(message, member, options = {}) {
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(`-# <t:${Math.floor(Date.now() / 1000)}:F>`)
   );
+  if (options.imageUrl) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder()
+          .setURL(safeText(options.imageUrl, 1000))
+          .setDescription('Bundeswehr Waldstädt – Willkommensbild')
+      )
+    );
+  }
   return container;
 }
 
