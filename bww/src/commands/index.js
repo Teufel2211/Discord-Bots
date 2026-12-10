@@ -123,6 +123,11 @@ const commands = [
   { name: 'rover-sync', description: 'Lässt RoVer Rollen und Nickname eines Mitglieds erneut synchronisieren.', options: [
     { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Daten synchronisiert werden', type: 6, required: true }
   ]},
+  { name: 'welcome-bild', description: 'Setzt das Bild am Ende der festen Willkommensnachricht.', options: [
+    { name: 'bild', description: 'Großes Bild ganz unten in der Willkommensnachricht', type: 11, required: true },
+    { name: 'speicherkanal', description: 'Privater Kanal zum dauerhaften Speichern der Bilder', type: 7, required: true, channel_types: [0] },
+    { name: 'bild_oben_rechts', description: 'Kleines Bild oben rechts (optional; ersetzt den Avatar)', type: 11, required: false }
+  ]},
   { name: 'setup-welcome', description: 'Welcome-System konfigurieren.', options: [
     { name: 'channel', description: 'Welcome-Channel', type: 7, required: true, channel_types: [0] },
     { name: 'text', description: 'Welcome-Text; Platzhalter siehe /setup', type: 3, required: true },

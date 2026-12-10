@@ -269,8 +269,8 @@ function welcomeComponents(message, member, options = {}) {
     )
     .setThumbnailAccessory(
       new ThumbnailBuilder()
-        .setURL(avatar)
-        .setDescription(`Avatar von ${member.user.username}`)
+        .setURL(safeText(options.topImageUrl || avatar, 1000))
+        .setDescription(options.topImageUrl ? 'Bundeswehr Waldstädt – Bild oben rechts' : `Avatar von ${member.user.username}`)
     );
 
   container.addSectionComponents(section);
@@ -280,6 +280,15 @@ function welcomeComponents(message, member, options = {}) {
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(`-# <t:${Math.floor(Date.now() / 1000)}:F>`)
   );
+  if (options.imageUrl) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder()
+          .setURL(safeText(options.imageUrl, 1000))
+          .setDescription('Bundeswehr Waldstädt – Willkommensbild')
+      )
+    );
+  }
   return container;
 }
 

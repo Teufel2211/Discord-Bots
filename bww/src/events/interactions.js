@@ -162,6 +162,56 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'welcome-bild') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen das Willkommensbild ändern.', ...EPHEMERAL });
+    const uploaded = interaction.options.getAttachment('bild', true);
+    const uploadedTopRight = interaction.options.getAttachment('bild_oben_rechts');
+    const storageChannel = interaction.options.getChannel('speicherkanal', true);
+    for (const file of [uploaded, uploadedTopRight].filter(Boolean)) {
+      if (!file.contentType?.startsWith('image/')) return interaction.reply({ content: '❌ Bitte nur Bilddateien (PNG, JPG, GIF oder WEBP) hochladen.', ...EPHEMERAL });
+      if (file.size > 10 * 1024 * 1024) return interaction.reply({ content: '❌ Jedes Bild darf maximal 10 MB groß sein.', ...EPHEMERAL });
+    }
+    if (!storageChannel.isTextBased() || !storageChannel.messages) return interaction.reply({ content: '❌ Der Speicherkanal muss ein normaler Textkanal sein.', ...EPHEMERAL });
+    const botMember = await interaction.guild.members.fetchMe();
+    const permissions = storageChannel.permissionsFor(botMember);
+    if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles])) return interaction.reply({ content: '❌ Im Speicherkanal benötige ich „Kanal ansehen“, „Nachrichten senden“ und „Dateien anhängen“.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      async function storeImage(file, label, filename) {
+        const response = await fetch(file.url);
+        if (!response.ok) throw new Error('Der Discord-Upload (' + label + ') konnte nicht heruntergeladen werden.');
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Die Bilddatei (' + label + ') ist leer oder größer als 10 MB.');
+        const extension = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' })[file.contentType] || 'img';
+        const message = await storageChannel.send({
+          content: '🖼️ **BWW – gespeichertes Willkommensbild: ' + label + '**',
+          files: [{ attachment: bytes, name: filename + '.' + extension }]
+        });
+        return message.id;
+      }
+      const bottomMessageId = await storeImage(uploaded, 'unten', 'bww-welcome-bottom');
+      const topMessageId = uploadedTopRight
+        ? await storeImage(uploadedTopRight, 'oben rechts', 'bww-welcome-top-right')
+        : config.welcome?.topImageMessageId || null;
+      const oldChannelId = config.welcome?.imageChannelId;
+      const oldBottomMessageId = config.welcome?.imageMessageId;
+      const oldTopMessageId = config.welcome?.topImageMessageId;
+      config.welcome = { ...(config.welcome || {}), imageChannelId: storageChannel.id, imageMessageId: bottomMessageId, topImageMessageId: topMessageId };
+      await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+      if (oldChannelId) {
+        const oldChannel = await client.channels.fetch(oldChannelId).catch(() => null);
+        if (oldChannel?.messages) {
+          for (const oldId of [oldBottomMessageId, uploadedTopRight ? oldTopMessageId : null]) {
+            if (oldId && oldId !== bottomMessageId && oldId !== topMessageId) await oldChannel.messages.delete(oldId).catch(() => {});
+          }
+        }
+      }
+      return interaction.editReply({ content: '✅ Willkommensbilder gespeichert. Das große Bild erscheint ganz unten' + (uploadedTopRight ? ', das zweite Bild oben rechts anstelle des Mitglieder-Avatars' : '. Das bisherige Bild oben rechts bleibt unverändert') + '. Speicherort: ' + storageChannel + '.' });
+    } catch (error) {
+      console.error('[BWW Welcome] Bild-Upload fehlgeschlagen:', error.stack || error.message);
+      return interaction.editReply({ content: '❌ Das Willkommensbild konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 300) });
+    }
+  }
   if (command !== 'setup-logs') void logCommand(client, interaction, config);
   if (command === 'setup-logs') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen die Logkanäle konfigurieren.', ...EPHEMERAL });
