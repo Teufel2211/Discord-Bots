@@ -198,7 +198,7 @@ module.exports = async (interaction, client) => {
           '• Aktualisiert: **' + result.updated + '**\n' +
           '• Bereits vorhanden/übersprungen: **' + result.skipped + '**' +
           warningText +
-          '\n\nVorhandene Kanäle und Rollen wurden nicht gelöscht oder überschrieben. Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
+          '\n\nVorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert. Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
       });
     } catch (error) {
       console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
