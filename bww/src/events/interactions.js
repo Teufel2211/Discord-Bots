@@ -168,10 +168,10 @@ module.exports = async (interaction, client) => {
     await interaction.deferReply({ ...EPHEMERAL });
     try {
       const buffer = await createServerBackup(interaction.guild, config);
-      const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+      const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
       const attachment = new AttachmentBuilder(buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
       return interaction.editReply({
-        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen, Kanäle/Kategorien, Berechtigungsüberschreibungen, Emojis, Sticker, unterstützte Servereinstellungen und die BWW-Bot-Konfiguration.\n\nNicht enthalten sind Nachrichtenverläufe, echte Mitgliederkonten/Rollenmitgliedschaften, Einladungen und Discord-interne Systemdaten. Bewahre die Datei sicher auf.',
+        content: '✅ **Server-Backup erstellt.** Enthalten sind Rollen und ihre Reihenfolge, Kanäle/Kategorien und ihre Reihenfolge, Rollen- und Mitglieder-Berechtigungsüberschreibungen, Kanaloptionen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und die BWW-Guild-Konfiguration. Die Datei wird mit gzip komprimiert.\n\nNicht enthalten sind Nachrichtenverläufe, Mitgliederkonten/Rollenmitgliedschaften und Discord-interne Systemdaten. Bewahre die Datei sicher auf.',
         files: [attachment]
       });
     } catch (error) {
@@ -195,6 +195,7 @@ module.exports = async (interaction, client) => {
           '• Kanäle/Kategorien erstellt: **' + result.channels + '**\n' +
           '• Emojis wiederhergestellt: **' + result.emojis + '**\n' +
           '• Sticker wiederhergestellt: **' + result.stickers + '**\n' +
+          '• Aktualisiert: **' + result.updated + '**\n' +
           '• Bereits vorhanden/übersprungen: **' + result.skipped + '**' +
           warningText +
           '\n\nVorhandene Kanäle und Rollen wurden nicht gelöscht oder überschrieben. Mitglieder, Nachrichtenverläufe und Einladungen können nicht aus einem Discord-Backup rekonstruiert werden.'
