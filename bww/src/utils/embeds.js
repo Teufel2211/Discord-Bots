@@ -269,8 +269,8 @@ function welcomeComponents(message, member, options = {}) {
     )
     .setThumbnailAccessory(
       new ThumbnailBuilder()
-        .setURL(avatar)
-        .setDescription(`Avatar von ${member.user.username}`)
+        .setURL(safeText(options.topImageUrl || avatar, 1000))
+        .setDescription(options.topImageUrl ? 'Bundeswehr Waldstädt – Bild oben rechts' : `Avatar von ${member.user.username}`)
     );
 
   container.addSectionComponents(section);
