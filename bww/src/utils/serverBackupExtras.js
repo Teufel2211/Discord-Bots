@@ -268,6 +268,14 @@ async function restoreMessageArchive(guild, archive, counts) {
     };
     const buffer = Buffer.from(JSON.stringify(exportData, null, 2), 'utf8');
     const parts = splitBuffer(buffer);
+    const readableTranscript = (source.messages || []).map(message => {
+      const author = message.author?.displayName || message.author?.username || 'Unbekannt';
+      const header = '[' + (message.createdAt || 'Zeit unbekannt') + '] ' + author + ' (' + (message.author?.id || 'keine ID') + ')';
+      const attachments = (message.attachments || []).map(file => 'Anhang: ' + (file.name || 'Datei') + ' (' + (file.size || 0) + ' Bytes)' + (file.data ? ' [Datei im JSON-Archiv eingebettet]' : ' ' + (file.url || ''))).join('\\n');
+      const embeds = (message.embeds || []).length ? 'Embeds: ' + JSON.stringify(message.embeds) : '';
+      return [header, message.content || '[kein Textinhalt]', attachments, embeds].filter(Boolean).join('\\n');
+    }).join('\\n\\n');
+    const textParts = splitBuffer(Buffer.from(readableTranscript || 'Keine Nachrichten im Export enthalten.', 'utf8'));
     for (let index = 0; index < parts.length; index++) {
       const suffix = parts.length > 1 ? '-' + String(index + 1).padStart(3, '0') : '';
       await channel.send({
@@ -353,8 +361,11 @@ async function restoreExtras(guild, extras, roleMap, channelMap) {
     } catch (error) { counts.warnings.push('Einladung ' + saved.code + ': ' + error.message); }
   }
 
+  let existingAutoModRules = null;
+  try { existingAutoModRules = await guild.autoModerationRules.fetch(); } catch {}
   for (const saved of extras.autoModerationRules || []) {
     try {
+      if (existingAutoModRules?.some(rule => rule.name === saved.name)) continue;
       await guild.autoModerationRules.create({
         name: String(saved.name).slice(0, 100),
         eventType: saved.eventType,
