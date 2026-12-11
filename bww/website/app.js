@@ -2,6 +2,17 @@ const crypto = require('node:crypto');
 const express = require('express');
 const path = require('node:path');
 
+// The dashboard runs in its own child process, so it must load the same BWW env file itself.
+// Existing host environment variables take precedence over values in bww/.env.
+const dashboardEnv = require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+if (dashboardEnv.error && dashboardEnv.error.code !== 'ENOENT') {
+  console.error('[BWW Dashboard] BWW-.env konnte nicht geladen werden:', dashboardEnv.error.message);
+}
+console.log('[BWW Dashboard] Supabase-Konfiguration:', {
+  url: Boolean(process.env.SUPABASE_URL),
+  secret: Boolean(process.env.SUPABASE_SECRET_KEY)
+});
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
