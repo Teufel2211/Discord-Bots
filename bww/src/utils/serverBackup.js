@@ -18,11 +18,26 @@ function safeAssetExtension(contentType = '') {
   return match ? (match[1] === 'jpeg' ? 'jpg' : match[1]) : 'png';
 }
 
+function roleIconUrl(role) {
+  if (typeof role?.iconURL === 'function') {
+    try { return role.iconURL({ size: 256 }); } catch {}
+  }
+  // Compatibility fallback for discord.js versions where Role.iconURL()
+  // is unavailable but the role icon hash is exposed.
+  if (role?.icon && role?.id) {
+    const extension = String(role.icon).startsWith('a_') ? 'gif' : 'png';
+    return 'https://cdn.discordapp.com/role-icons/' + role.id + '/' + role.icon + '.' + extension + '?size=256';
+  }
+  return null;
+}
+
 async function assetSnapshot(url) {
   if (!url) return null;
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return null;
+    const declaredLength = Number(response.headers.get('content-length') || 0);
+    if (declaredLength > 10 * 1024 * 1024) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 10 * 1024 * 1024) return null;
     return { data: bytes.toString('base64'), extension: safeAssetExtension(response.headers.get('content-type')) };
@@ -91,7 +106,7 @@ async function createServerBackup(guild, settings, options = {}) {
       id: role.id, name: role.name, color: role.color, hoist: role.hoist,
       mentionable: role.mentionable, permissions: permissionValue(role.permissions?.bitfield ?? role.permissions),
       position: role.position, unicodeEmoji: role.unicodeEmoji || null,
-      icon: await assetSnapshot(role.iconURL({ size: 256 }))
+      icon: await assetSnapshot(roleIconUrl(role))
     });
   }
 
