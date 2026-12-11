@@ -142,7 +142,10 @@ async function resolveDiscordUserNames(session, userIds = []) {
     console.warn('[BWW Dashboard] Discord-Mitglieder konnten nicht gesammelt werden:', error.message);
   }
 
-  const unresolved = missing.filter(id => names.get(id) === id && !discordNameCache.has(session.guild_id + ':' + id));
+  const unresolved = missing.filter(id => {
+    const cached = discordNameCache.get(session.guild_id + ':' + id);
+    return names.get(id) === id && (!cached || cached.expiresAt <= Date.now());
+  });
   await Promise.all(unresolved.map(async id => {
     try {
       const member = await discordApi('/guilds/' + session.guild_id + '/members/' + id);
@@ -447,7 +450,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
     button('Embed speichern / senden'),'form-grid')+
     '<p class="muted">Bei einmaligem Versand wird das Embed zum gewählten Zeitpunkt gesendet. Wiederkehrende Embeds werden anschließend im eingestellten Minutenabstand erneut gesendet. Zeitzone: Europe/Berlin.</p>')+
     card('Geplante und wiederkehrende Embeds',table(['Embed','Kanal','Zeitplan','Nächster Versand','Status','Letzter Fehler','Aktion'],scheduledRows))+
-    card('Gespeicherte Embeds bearbeiten',table(['Titel','Nachrichten-ID','Aktualisiert','Bearbeiten'],rows));
+    card('Gespeicherte Embeds bearbeiten',table(['Titel','Nachricht','Aktualisiert','Bearbeiten'],rows));
   res.send(page('Embeds',body,req.dashboardSession));
 });
 app.post('/embeds/send',requireSession,async(req,res)=>{
