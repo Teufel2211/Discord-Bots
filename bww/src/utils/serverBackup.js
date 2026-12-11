@@ -97,6 +97,8 @@ function channelSnapshot(channel) {
 }
 
 async function createServerBackup(guild, settings, options = {}) {
+  const progress = async (message) => { try { await options.onProgress?.(message); } catch {} };
+  await progress('Rollen, Kanäle, Emojis und Sticker werden geladen …');
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
   const roles = [];
   for (const role of guild.roles.cache
@@ -110,11 +112,13 @@ async function createServerBackup(guild, settings, options = {}) {
     });
   }
 
+  await progress('Rollen gesichert. Kanalstruktur wird erfasst …');
   const channels = [...guild.channels.cache.values()]
     .filter(channel => channel.type !== ChannelType.DM)
     .map(channelSnapshot)
     .sort((a, b) => a.position - b.position);
 
+  await progress(channels.length + ' Kanäle erfasst. Emojis und Sticker werden gesichert …');
   const emojis = [];
   for (const emoji of guild.emojis.cache.values()) {
     emojis.push({
@@ -131,6 +135,7 @@ async function createServerBackup(guild, settings, options = {}) {
     });
   }
 
+  await progress('Servergrafiken und zusätzliche Serverdaten werden gesichert …');
   const extras = await createExtrasSnapshot(guild, options);
   const backup = {
     format: 'BWW_DISCORD_SERVER_BACKUP',
@@ -160,6 +165,7 @@ async function createServerBackup(guild, settings, options = {}) {
     bwwSettings: settings
   };
 
+  await progress('Backup-Daten werden komprimiert und geprüft …');
   const json = Buffer.from(JSON.stringify(backup), 'utf8');
   if (json.length > MAX_UNCOMPRESSED_BYTES) throw new Error('Das unkomprimierte Backup ist größer als 100 MB. Reduziere Nachrichtenlimit oder Umfang.');
   const compressed = await gzip(json, { level: 9, memLevel: 9 });
