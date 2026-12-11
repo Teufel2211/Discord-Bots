@@ -1,6 +1,20 @@
 # BWW Webdashboard
 
-Das Dashboard läuft als Vercel-Serverless-App unter `bww/website` und verwendet ausschließlich die bestehende BWW-Supabase-Datenbank.
+Das Dashboard läuft als Vercel-Serverless-App unter `bww/website` und kann zusätzlich direkt als Node.js-Prozess betrieben werden. Es verwendet ausschließlich die bestehende BWW-Supabase-Datenbank.
+
+## KataBump / eigener Node.js-Host
+
+Beim gemeinsamen Start über `node start-all.js` wird das Dashboard automatisch als eigener Prozess gestartet und lauscht auf Port `20360`. Der Aufruf erfolgt über `http://51.75.118.18:20360/`, sofern KataBump diesen Port dem Server zugewiesen und extern freigegeben hat.
+
+Für einen eigenständigen Start:
+
+```bash
+cd bww/website
+npm install --omit=dev
+PORT=20360 node app.js
+```
+
+Zusätzlich müssen `SUPABASE_URL` und `SUPABASE_SECRET_KEY` im Prozessumfeld gesetzt sein. Der Prozess muss dauerhaft laufen; ein bloßer Vercel-Export startet keinen Listener.
 
 ## Login
 1. Im BWW-Discord-Server als Administrator `/dashboard-code` ausführen.
