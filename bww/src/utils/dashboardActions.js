@@ -5,6 +5,7 @@ const { sendEmbedWithPing } = require('./embedDelivery');
 const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
+const { startGiveaway } = require('./giveaway');
 
 function hashCode(value) { return crypto.createHash('sha256').update(String(value)).digest('hex'); }
 async function issueDashboardCode(guildId, userId) {
@@ -59,6 +60,24 @@ async function processAction(client, action) {
     case 'unit_roster_refresh':
       await refreshUnitRoster(guild);
       return;
+    case 'giveaway_create': {
+      const channelId = String(p.channel_id || '');
+      const channel = await guild.channels.fetch(channelId);
+      if (!channel || !channel.isTextBased() || !channel.send) throw new Error('Der ausgewählte Kanal ist kein unterstützter Textkanal.');
+      const requiredRoleId = String(p.required_role_id || '');
+      const bonusRoleId = String(p.bonus_role_id || '');
+      if (requiredRoleId && !guild.roles.cache.has(requiredRoleId)) throw new Error('Die Pflichtrolle existiert nicht mehr.');
+      if (bonusRoleId && !guild.roles.cache.has(bonusRoleId)) throw new Error('Die Bonusrolle existiert nicht mehr.');
+      await startGiveaway(channel, p.prize, p.duration_ms, p.winner_count, {
+        guildId: guild.id,
+        createdBy: action.created_by,
+        conditions: p.conditions || '',
+        requiredRoleId,
+        bonusRoleId,
+        bonusEntries: p.bonus_entries || 0
+      });
+      return;
+    }
     case 'raid_lockdown':
       await lockdownGuild(guild, action.created_by, p.reason || 'Dashboard-Lockdown');
       return;
