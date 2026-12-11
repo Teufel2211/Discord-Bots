@@ -469,7 +469,7 @@ app.use(async (req, res, next) => {
     if (!req.dashboardSession) return res.redirect('/login');
     // SPA-Tabwechsel senden X-Requested-With: dashboard-nav und behalten den Cache.
     // Ein echter Seitenaufruf/Reload lädt die Discord-Auswahldaten einmal frisch.
-    if (req.method === 'GET' && req.headers['x-requested-with'] !== 'dashboard-nav') {
+    if (req.method === 'GET' && req.path !== '/' && req.headers['x-requested-with'] !== 'dashboard-nav') {
       resetDiscordGuildCache(req.dashboardSession.guild_id);
       // Kanäle, Rollen und Mitglieder genau einmal im Hintergrund laden.
       // Tabwechsel verwenden diese Daten; ein vollständiger Reload startet sie neu.
