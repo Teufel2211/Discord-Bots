@@ -217,7 +217,7 @@ async function resolveDiscordUserNames(session, userIds = []) {
     const cached = discordNameCache.get(session.guild_id + ':' + id);
     if (cached && cached.expiresAt > Date.now()) names.set(id, cached.name);
   }
-  if (discordNameCache.size > 5000) discordNameCache.clear();
+  // Keep the preloaded guild member names cached until the next full page load.
   return names;
 }
 
