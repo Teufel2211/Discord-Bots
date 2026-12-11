@@ -2,8 +2,15 @@ const { supabaseRequest } = require('./database');
 
 async function openDmThread(guildId, requesterId, recipient, firstMessage, maxReplies = 5) {
   const limit = Number.isInteger(Number(maxReplies)) && Number(maxReplies) >= 0 ? Math.min(1000, Number(maxReplies)) : 5;
-  const active = await supabaseRequest('bww_dm_threads?select=id&guild_id=eq.' + guildId + '&recipient_id=eq.' + recipient.id + '&status=eq.open&limit=1', { headers: { Prefer: 'return=representation' } });
-  if ((await active.json()).length) throw new Error('Für diesen Nutzer existiert bereits ein offener DM-Dialog.');
+  const active = await supabaseRequest('bww_dm_threads?select=*&guild_id=eq.' + guildId + '&recipient_id=eq.' + recipient.id + '&status=eq.open&order=created_at.desc&limit=1', { headers: { Prefer: 'return=representation' } });
+  const [existing] = await active.json();
+  if (existing) {
+    if (existing.requester_id !== requesterId) throw new Error('Für diesen Nutzer läuft bereits ein DM-Dialog mit einem anderen Mitarbeiter. Bitte den bestehenden Dialog zuerst mit /dm-stoppen beenden.');
+    const existingLimit = Number.isInteger(Number(existing.max_replies)) ? Number(existing.max_replies) : limit;
+    const limitText = existingLimit === 0 ? 'Du kannst unbegrenzt oft antworten.' : 'Du kannst bis zu ' + existingLimit + ' Mal antworten.';
+    await recipient.send({ content: '📨 **Weitere Nachricht vom BWW-Team**\n\n' + String(firstMessage).slice(0, 1800) + '\n\n' + limitText + ' Deine Antwort wird weiterhin an denselben Mitarbeiter weitergeleitet.', allowedMentions: { parse: [] } });
+    return { id: existing.id, reused: true, maxReplies: existingLimit };
+  }
   const response = await supabaseRequest('bww_dm_threads', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
@@ -21,7 +28,7 @@ async function openDmThread(guildId, requesterId, recipient, firstMessage, maxRe
     await supabaseRequest('bww_dm_threads?id=eq.' + thread.id, { method: 'PATCH', body: JSON.stringify({ status: 'closed', closed_at: new Date().toISOString() }) });
     throw new Error('Die DM konnte nicht zugestellt werden. Der Nutzer hat möglicherweise Direktnachrichten deaktiviert.');
   }
-  return thread.id;
+  return { id: thread.id, reused: false, maxReplies: limit };
 }
 
 async function relayDmReply(message, client) {
