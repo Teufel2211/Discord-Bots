@@ -543,11 +543,47 @@ module.exports = async (interaction, client) => {
     return interaction.reply({ content: `⏰ ${member.user.tag} wurde für ${minutes} Minute(n) pausiert.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'giverole') {
-    const member = interaction.options.getMember('user'); const role = interaction.options.getRole('rolle');
-    if (!member) return interaction.reply({ content: '❌ Mitglied nicht gefunden.', ...EPHEMERAL });
-    if (!role) return interaction.reply({ content: '❌ Rolle nicht gefunden.', ...EPHEMERAL });
+    const member = interaction.options.getMember('user');
+    const role = interaction.options.getRole('rolle', true);
+    const allMembers = interaction.options.getBoolean('alle') === true;
+
+    if (role.id === interaction.guild.id || role.managed) {
+      return interaction.reply({ content: '❌ Diese Rolle kann nicht vergeben werden.', ...EPHEMERAL });
+    }
+    if (allMembers) {
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles) && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+        return interaction.reply({ content: '❌ Du benötigst „Rollen verwalten“, um eine Rolle an alle Mitglieder zu vergeben.', ...EPHEMERAL });
+      }
+      const botMember = await interaction.guild.members.fetchMe();
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles) || botMember.roles.highest.comparePositionTo(role) <= 0) {
+        return interaction.reply({ content: '❌ Der Bot benötigt „Rollen verwalten“ und eine höhere Rollenposition als die ausgewählte Rolle.', ...EPHEMERAL });
+      }
+      await interaction.deferReply({ ...EPHEMERAL });
+      try {
+        const members = await interaction.guild.members.fetch();
+        const humans = [...members.values()].filter(m => !m.user.bot);
+        const alreadyHadRole = humans.filter(m => m.roles.cache.has(role.id)).length;
+        const targets = humans.filter(m => !m.roles.cache.has(role.id));
+        let assigned = 0, failed = 0;
+        for (let i = 0; i < targets.length; i += 5) {
+          const batch = targets.slice(i, i + 5);
+          const results = await Promise.all(batch.map(m => m.roles.add(role, `Massen-Rollenvergabe durch ${interaction.user.tag}`).then(() => true).catch(error => {
+            console.error(`[BWW] Rolle ${role.id} konnte Mitglied ${m.id} nicht zugewiesen werden:`, error.message);
+            return false;
+          })));
+          assigned += results.filter(Boolean).length;
+          failed += results.filter(result => !result).length;
+        }
+        return interaction.editReply({ content: `✅ Rollenvergabe an alle Mitglieder abgeschlossen für ${role}.\n• Erfolgreich zugewiesen: **${assigned}**\n• Bereits vorhanden: **${alreadyHadRole}**\n• Fehlgeschlagen: **${failed}**` });
+      } catch (error) {
+        console.error('[BWW] Massen-Rollenvergabe über /giverole fehlgeschlagen:', error);
+        return interaction.editReply({ content: '❌ Die Mitglieder konnten nicht vollständig geladen oder die Rolle konnte nicht vergeben werden. Details stehen im Bot-Log.' });
+      }
+    }
+
+    if (!member) return interaction.reply({ content: '❌ Bitte ein Mitglied auswählen oder die Option „alle“ aktivieren.', ...EPHEMERAL });
     if (member.roles.cache.has(role.id)) return interaction.reply({ content: '❌ Der User hat die Rolle bereits.', ...EPHEMERAL });
-    try { await member.roles.add(role); } catch { return interaction.reply({ content: '❌ Rolle konnte nicht vergeben werden. Prüfe Hierarchie.', ...EPHEMERAL }); }
+    try { await member.roles.add(role); } catch { return interaction.reply({ content: '❌ Rolle konnte nicht vergeben werden. Prüfe Rechte und Rollen-Hierarchie.', ...EPHEMERAL }); }
     return interaction.reply({ content: `✅ ${member.user.tag} hat die Rolle ${role} erhalten.`, ...EPHEMERAL });
   }
   if (command === 'giverole-alle') {

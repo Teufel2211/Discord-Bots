@@ -99,9 +99,10 @@ const commands = [
     { name: 'dauer', description: 'Dauer in Minuten', type: 4, required: true },
     { name: 'grund', description: 'Grund', type: 3, required: false }
   ]},
-  { name: 'giverole', description: 'Gibt einem Mitglied eine Rolle.', options: [
-    { name: 'user', description: 'Mitglied', type: 6, required: true },
-    { name: 'rolle', description: 'Rolle', type: 8, required: true }
+  { name: 'giverole', description: 'Gibt einem Mitglied oder allen Mitgliedern eine Rolle.', options: [
+    { name: 'user', description: 'Einzelnes Mitglied (bei Alle leer lassen)', type: 6, required: false },
+    { name: 'rolle', description: 'Zu vergebende Rolle', type: 8, required: true },
+    { name: 'alle', description: 'Rolle an alle Servermitglieder vergeben', type: 5, required: false }
   ]},
   { name: 'giverole-alle', description: 'Gibt eine Rolle allen aktuellen Servermitgliedern.', options: [
     { name: 'rolle', description: 'Rolle, die allen Mitgliedern gegeben wird', type: 8, required: true }
