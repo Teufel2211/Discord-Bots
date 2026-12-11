@@ -24,7 +24,7 @@ const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || '';
 const COOKIE = 'bww_dashboard_session';
 const SESSION_DAYS = 7;
-const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh']);
+const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh', 'giveaway_create']);
 const loginAttempts = new Map();
 
 function escapeHtml(value) {
@@ -742,11 +742,47 @@ app.post('/dm/send',requireSession,async(req,res)=>{
   res.redirect('/dm');
 });
 app.get('/giveaways',requireSession,async(req,res)=>{
-  const rows=await db('bww_giveaways?select=id,prize,status,winner_count,end_at,current_winners,created_at&guild_id=eq.'+req.dashboardSession.guild_id+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}});
+  const [rows, resourcesResult] = await Promise.all([
+    db('bww_giveaways?select=id,prize,status,winner_count,end_at,current_winners,created_at&guild_id=eq.'+req.dashboardSession.guild_id+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}}),
+    getDiscordGuildResources(req.dashboardSession).then(resources=>({resources})).catch(error=>({error}))
+  ]);
   const winnerIds = rows.flatMap(g => Array.isArray(g.current_winners) ? g.current_winners : []);
   const winnerNames = await resolveDiscordUserNames(req.dashboardSession, winnerIds);
-  const body=card('Giveaway-Verwaltung',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner'],rows.map(g=>[escapeHtml(g.prize),escapeHtml(g.status),escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml((Array.isArray(g.current_winners) ? g.current_winners : []).map(id => winnerNames.get(String(id)) || id).join(', ') || '—')])));
+  const resources = resourcesResult.resources || {channels:[],roles:[]};
+  const channelOptions = [['','Kanal auswählen'], ...resources.channels.map(channel=>[channel.id,'#'+channel.name])];
+  const roleOptions = [['','Keine Rolle erforderlich'], ...resources.roles.map(role=>[role.id,'@'+role.name])];
+  const bonusRoleOptions = [['','Kein Rollenbonus'], ...resources.roles.map(role=>[role.id,'@'+role.name])];
+  const formContent = (resourcesResult.error ? alertBox('Discord-Kanäle und Rollen konnten nicht geladen werden: '+resourcesResult.error.message,'error') : '') +
+    '<p class="muted">Erstelle ein Giveaway direkt im Dashboard. Der Bot veröffentlicht die Teilnahme-Nachricht im ausgewählten Kanal.</p>' +
+    select('Discord-Kanal','channel_id',channelOptions) +
+    field('Gewinn / Preis','prize','', 'text', true, 'z. B. Discord Nitro') +
+    '<div class="form-grid">' + field('Dauer (Minuten)','duration_minutes','60','number',true) + field('Anzahl Gewinner','winner_count','1','number',true) + '</div>' +
+    textarea('Teilnahmebedingungen (optional)','conditions','') +
+    select('Pflichtrolle (optional)','required_role_id',roleOptions) +
+    '<div class="form-grid">' + select('Bonusrolle (optional)','bonus_role_id',bonusRoleOptions) + field('Zusätzliche Lose','bonus_entries','0','number') + '</div>' +
+    button('Giveaway erstellen');
+  const createForm = form('/giveaways/create',formContent,'form-grid');
+  const body=card('Neues Giveaway',createForm)+card('Aktive und vergangene Giveaways',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner'],rows.map(g=>[escapeHtml(g.prize),escapeHtml(g.status),escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml((Array.isArray(g.current_winners) ? g.current_winners : []).map(id => winnerNames.get(String(id)) || id).join(', ') || '—')])));
   res.send(page('Giveaways',body,req.dashboardSession));
+});
+app.post('/giveaways/create',requireSession,async(req,res)=>{
+  const channelId=String(req.body.channel_id||'').trim();
+  const prize=String(req.body.prize||'').trim().slice(0,256);
+  const durationMinutes=Number(req.body.duration_minutes);
+  const winnerCount=Number(req.body.winner_count);
+  const conditions=String(req.body.conditions||'').trim().slice(0,1000);
+  const requiredRoleId=String(req.body.required_role_id||'').trim();
+  const bonusRoleId=String(req.body.bonus_role_id||'').trim();
+  const bonusEntries=Number(req.body.bonus_entries||0);
+  if(!/^\\d{15,22}$/.test(channelId)||!prize||!Number.isInteger(durationMinutes)||durationMinutes<1||durationMinutes>525600||!Number.isInteger(winnerCount)||winnerCount<1||winnerCount>100||!Number.isInteger(bonusEntries)||bonusEntries<0||bonusEntries>20||((bonusEntries>0)&&!bonusRoleId)) return res.status(400).send('Bitte prüfe Kanal, Preis, Dauer, Gewinnerzahl und Bonusrolle.');
+  let resources;
+  try { resources=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { return res.status(503).send('Discord-Kanäle und Rollen konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!resources.channels.some(channel=>String(channel.id)===channelId)) return res.status(400).send('Der ausgewählte Kanal gehört nicht zu diesem Server.');
+  if(requiredRoleId&&!resources.roles.some(role=>String(role.id)===requiredRoleId)) return res.status(400).send('Die ausgewählte Pflichtrolle gehört nicht zu diesem Server.');
+  if(bonusRoleId&&!resources.roles.some(role=>String(role.id)===bonusRoleId)) return res.status(400).send('Die ausgewählte Bonusrolle gehört nicht zu diesem Server.');
+  await queueAction(req,'giveaway_create',{channel_id:channelId,prize,duration_ms:durationMinutes*60*1000,winner_count:winnerCount,conditions,required_role_id:requiredRoleId,bonus_role_id:bonusRoleId,bonus_entries:bonusEntries});
+  res.redirect('/giveaways');
 });
 app.get('/einstellungen',requireSession,async(req,res)=>{
   const settings=await getSettings(req.dashboardSession.guild_id);
