@@ -466,13 +466,19 @@ app.get('/personalakten', requireSession, async (req, res) => {
   ]);
   const options = [['','Keine Einheit'], ...units.map((u) => [u.id,u.name])];
   const userNames = await resolveDiscordUserNames(req.dashboardSession, rows.map(r => r.user_id));
+  let members=[], memberError='';
+  try { members=await getDiscordGuildMembers(req.dashboardSession); }
+  catch(error) { memberError='Discord-Mitglieder konnten nicht geladen werden: '+error.message; }
+  const memberOptions=[['','Mitglied auswählen'],...members.map(member=>[member.id,member.name+(member.username&&member.username!==member.name?' (@'+member.username+')':'')])];
   const rowsHtml = rows.map((r) => [escapeHtml(userNames.get(String(r.user_id)) || r.user_id),escapeHtml(r.rank),escapeHtml(r.joined_at || '—'),escapeHtml(units.find((u) => u.id === r.unit_id)?.name || '—'),escapeHtml(r.last_activity_at ? new Date(r.last_activity_at).toLocaleDateString('de-DE') : '—')]);
-  const body = card('Personalakte anlegen / aktualisieren', form('/personalakten/save', field('Discord User-ID','user_id','', 'text',true) + field('Rang','rank','Rekrut','text',true) + field('Eintrittsdatum','joined_at','','date') + select('Einheit','unit_id',options) + button('Akte speichern'), 'form-grid')) + card('Verlaufseintrag hinzufügen', form('/personalakten/event', field('Discord User-ID','user_id','','text',true) + select('Eintragstyp','event_type',[['promotion','Beförderung'],['warning','Verwarnung'],['activity','Aktivität']]) + field('Neuer Rang / Grund / Aktivität','value','','text',true) + button('Eintrag speichern'),'form-grid')) + card('Soldatenakten', table(['Mitglied','Rang','Eintritt','Einheit','Letzte Aktivität'], rowsHtml));
+  const body = card('Personalakte anlegen / aktualisieren', (memberError?alertBox(memberError,'error'):'')+form('/personalakten/save', select('Discord-Mitglied','user_id',memberOptions) + field('Rang','rank','Rekrut','text',true) + field('Eintrittsdatum','joined_at','','date') + select('Einheit','unit_id',options) + button('Akte speichern'), 'form-grid')) + card('Verlaufseintrag hinzufügen', form('/personalakten/event', select('Discord-Mitglied','user_id',memberOptions) + select('Eintragstyp','event_type',[['promotion','Beförderung'],['warning','Verwarnung'],['activity','Aktivität']]) + field('Neuer Rang / Grund / Aktivität','value','','text',true) + button('Eintrag speichern'),'form-grid')) + card('Soldatenakten', table(['Mitglied','Rang','Eintritt','Einheit','Letzte Aktivität'], rowsHtml));
   res.send(page('Personalakten', body, req.dashboardSession));
 });
 app.post('/personalakten/save', requireSession, async (req, res) => {
   const g = req.dashboardSession.guild_id, userId = String(req.body.user_id || '').trim(), rank = String(req.body.rank || 'Rekrut').trim().slice(0,100), joined = String(req.body.joined_at || '').trim() || null, unit = String(req.body.unit_id || '').trim() || null;
-  if (!/^\d{15,22}$/.test(userId) || (joined && !/^\d{4}-\d{2}-\d{2}$/.test(joined))) return res.status(400).send('User-ID oder Datum ungültig.');
+  if (!/^\d{15,22}$/.test(userId) || (joined && !/^\d{4}-\d{2}-\d{2}$/.test(joined))) return res.status(400).send('Bitte ein Mitglied auswählen und ein gültiges Datum eingeben.');
+  let members; try { members=await getDiscordGuildMembers(req.dashboardSession); } catch(error) { return res.status(503).send('Discord-Mitglieder konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!members.some(member=>member.id===userId)) return res.status(400).send('Das ausgewählte Mitglied gehört nicht zu diesem Server.');
   const old = await db('bww_personalakten?select=rank&guild_id=eq.' + g + '&user_id=eq.' + userId + '&limit=1', { headers: { Prefer: 'return=representation' } });
   await db('bww_personalakten?on_conflict=guild_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ guild_id:g,user_id:userId,rank,joined_at:joined,unit_id:unit,updated_by:req.dashboardSession.user_id }) });
   await audit(g,userId,req.dashboardSession.user_id,'rank_change',old?.[0]?.rank || null,rank,{source:'dashboard'});
@@ -480,7 +486,9 @@ app.post('/personalakten/save', requireSession, async (req, res) => {
 });
 app.post('/personalakten/event', requireSession, async (req, res) => {
   const g=req.dashboardSession.guild_id, userId=String(req.body.user_id||''), type=String(req.body.event_type||''), value=String(req.body.value||'').slice(0,1000);
-  if (!/^\d{15,22}$/.test(userId) || !['promotion','warning','activity'].includes(type) || !value) return res.status(400).send('Ungültiger Akteneintrag.');
+  if (!/^\d{15,22}$/.test(userId) || !['promotion','warning','activity'].includes(type) || !value) return res.status(400).send('Bitte ein Mitglied auswählen und einen gültigen Eintrag eingeben.');
+  let members; try { members=await getDiscordGuildMembers(req.dashboardSession); } catch(error) { return res.status(503).send('Discord-Mitglieder konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!members.some(member=>member.id===userId)) return res.status(400).send('Das ausgewählte Mitglied gehört nicht zu diesem Server.');
   const current=await db('bww_personalakten?select=rank&guild_id=eq.'+g+'&user_id=eq.'+userId+'&limit=1',{headers:{Prefer:'return=representation'}});
   if (!current.length) return res.status(404).send('Personalakte nicht gefunden.');
   if (type==='promotion') await db('bww_personalakten?guild_id=eq.'+g+'&user_id=eq.'+userId,{method:'PATCH',body:JSON.stringify({rank:value,updated_by:req.dashboardSession.user_id,updated_at:new Date().toISOString()})});
@@ -493,11 +501,15 @@ app.get('/einheiten', requireSession, async (req,res) => {
   const g=req.dashboardSession.guild_id;
   const [units,settings]=await Promise.all([db('bww_units?select=id,name,unit_type,parent_id,responsibilities&guild_id=eq.'+g+'&order=unit_type.asc,name.asc&limit=100',{headers:{Prefer:'return=representation'}}),getSettings(g)]);
   const options=[['','Keine übergeordnete Einheit'],...units.map(u=>[u.id,u.name+' ('+u.unit_type+')'])];
+  let members=[], memberError='';
+  try { members=await getDiscordGuildMembers(req.dashboardSession); }
+  catch(error) { memberError='Discord-Mitglieder konnten nicht geladen werden: '+error.message; }
+  const memberOptions=[['','Mitglied auswählen'],...members.map(member=>[member.id,member.name+(member.username&&member.username!==member.name?' (@'+member.username+')':'')])];
   const roster=settings.unitRoster||{};
   const rosterChannels = await resolveDiscordChannelNames(req.dashboardSession, [roster.channelId]);
   const rosterChannelName = rosterChannels.get(String(roster.channelId || '')) || roster.channelId;
   const rosterCard=card('Permanente öffentliche Einheitenliste','<p class="muted">' + (roster.channelId ? 'Die automatisch gepflegte Liste ist für alle Mitglieder in <strong>#' + escapeHtml(rosterChannelName) + '</strong> veröffentlicht.' : 'Noch kein öffentlicher Listen-Kanal eingerichtet.') + '</p><p class="muted">Zum Einrichten oder Wechseln des Kanals im Discord <code>/einheit-kanal</code> verwenden. Die Liste zeigt Kommandeure, Stellvertretungen und Mitglieder und wird nach Änderungen automatisch aktualisiert.</p>');
-  const body=rosterCard+card('Neue Einheit',form('/einheiten/create',select('Typ','unit_type',[['kompanie','Kompanie'],['zug','Zug'],['gruppe','Gruppe']]) + field('Name','name','','text',true) + select('Übergeordnete Einheit','parent_id',options) + field('Zuständigkeit','responsibilities') + button('Einheit erstellen'),'form-grid'))+card('Mitglied zuweisen',form('/einheiten/member',select('Einheit','unit_id',units.map(u=>[u.id,u.name]))+field('Discord User-ID','user_id','','text',true)+select('Position','position',[['mitglied','Mitglied'],['leiter','Kommandeur'],['stellvertreter','Stellvertretender Kommandeur']])+button('Mitglied zuweisen'),'form-grid'))+card('Einheitenstruktur',table(['Name','Typ','Übergeordnet','Zuständigkeit'],units.map(u=>[escapeHtml(u.name),escapeHtml(u.unit_type),escapeHtml(units.find(p=>p.id===u.parent_id)?.name||'—'),escapeHtml(u.responsibilities||'—')])));
+  const body=rosterCard+card('Neue Einheit',form('/einheiten/create',select('Typ','unit_type',[['kompanie','Kompanie'],['zug','Zug'],['gruppe','Gruppe']]) + field('Name','name','','text',true) + select('Übergeordnete Einheit','parent_id',options) + field('Zuständigkeit','responsibilities') + button('Einheit erstellen'),'form-grid'))+card('Mitglied zuweisen',(memberError?alertBox(memberError,'error'):'')+form('/einheiten/member',select('Einheit','unit_id',units.map(u=>[u.id,u.name]))+select('Discord-Mitglied','user_id',memberOptions)+select('Position','position',[['mitglied','Mitglied'],['leiter','Kommandeur'],['stellvertreter','Stellvertretender Kommandeur']])+button('Mitglied zuweisen'),'form-grid'))+card('Einheitenstruktur',table(['Name','Typ','Übergeordnet','Zuständigkeit'],units.map(u=>[escapeHtml(u.name),escapeHtml(u.unit_type),escapeHtml(units.find(p=>p.id===u.parent_id)?.name||'—'),escapeHtml(u.responsibilities||'—')])));
   res.send(page('Einheiten',body,req.dashboardSession));
 });
 app.post('/einheiten/create',requireSession,async(req,res)=>{
@@ -516,7 +528,9 @@ app.post('/einheiten/create',requireSession,async(req,res)=>{
 
 app.post('/einheiten/member',requireSession,async(req,res)=>{
   const g=req.dashboardSession.guild_id,unitId=String(req.body.unit_id||''),userId=String(req.body.user_id||''),position=String(req.body.position||'mitglied');
-  if(!/^\d{15,22}$/.test(userId)||!['mitglied','leiter','stellvertreter'].includes(position))return res.status(400).send('Mitgliedsdaten ungültig.');
+  if(!/^\d{15,22}$/.test(userId)||!['mitglied','leiter','stellvertreter'].includes(position))return res.status(400).send('Bitte ein Mitglied und eine gültige Position auswählen.');
+  let members; try { members=await getDiscordGuildMembers(req.dashboardSession); } catch(error) { return res.status(503).send('Discord-Mitglieder konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!members.some(member=>member.id===userId))return res.status(400).send('Das ausgewählte Mitglied gehört nicht zu diesem Server.');
   const unit=await db('bww_units?select=id&guild_id=eq.'+g+'&id=eq.'+unitId+'&limit=1',{headers:{Prefer:'return=representation'}});
   if(!unit.length)return res.status(404).send('Einheit nicht gefunden.');
   await db('bww_unit_members?on_conflict=unit_id,user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({guild_id:g,unit_id:unitId,user_id:userId,position,assigned_by:req.dashboardSession.user_id})});
@@ -665,8 +679,7 @@ app.get('/einstellungen',requireSession,async(req,res)=>{
     (resourceError ? alertBox(resourceError,'error') : '') +
     '<p class="muted">Wähle vorhandene Discord-Kanäle und Rollen direkt aus. Mehrfachauswahl: Strg (Windows) bzw. Cmd (Mac) gedrückt halten. Die Datenbank speichert weiterhin die Discord-IDs.</p>' +
     form('/einstellungen/save', (controls || '<p class="muted">Keine Kanal- oder Rollen-Zuordnungen in den aktuellen Einstellungen gefunden.</p>') + button('Auswahl speichern'), 'form-grid')
-  ) + card('Server-Einstellungen (Lesemodus)',
-    '<p class="muted">Weitere Konfigurationswerte werden hier unverändert angezeigt.</p><pre class="settings-json">'+escapeHtml(JSON.stringify(settings,null,2))+'</pre>');
+  );
   res.send(page('Einstellungen',body,req.dashboardSession));
 });
 app.post('/einstellungen/save',requireSession,async(req,res)=>{
