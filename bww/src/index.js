@@ -242,7 +242,6 @@ client.on(Events.GuildMemberRemove, (member) => {
 });
 
 client.on(Events.GuildMemberAdd, (member) => {
-  void logBotEvent(client, member.guild.id, 'Neues Servermitglied', member.user.tag + ' ist dem Server beigetreten.', 'info');
   Promise.resolve(welcome(member)).catch((err) => console.error('Welcome Fehler:', err.message));
   Promise.resolve(handleMemberJoin(member, client)).catch((err) => console.error('[BWW Raid] Join-Prüfung fehlgeschlagen:', err.message));
 });
