@@ -338,7 +338,7 @@ app.get('/personalakten', requireSession, async (req, res) => {
   const options = [['','Keine Einheit'], ...units.map((u) => [u.id,u.name])];
   const userNames = await resolveDiscordUserNames(req.dashboardSession, rows.map(r => r.user_id));
   const rowsHtml = rows.map((r) => [escapeHtml(userNames.get(String(r.user_id)) || r.user_id),escapeHtml(r.rank),escapeHtml(r.joined_at || '—'),escapeHtml(units.find((u) => u.id === r.unit_id)?.name || '—'),escapeHtml(r.last_activity_at ? new Date(r.last_activity_at).toLocaleDateString('de-DE') : '—')]);
-  const body = card('Personalakte anlegen / aktualisieren', form('/personalakten/save', field('Discord User-ID','user_id','', 'text',true) + field('Rang','rank','Rekrut','text',true) + field('Eintrittsdatum','joined_at','','date') + select('Einheit','unit_id',options) + button('Akte speichern'), 'form-grid')) + card('Verlaufseintrag hinzufügen', form('/personalakten/event', field('Discord User-ID','user_id','','text',true) + select('Eintragstyp','event_type',[['promotion','Beförderung'],['warning','Verwarnung'],['activity','Aktivität']]) + field('Neuer Rang / Grund / Aktivität','value','','text',true) + button('Eintrag speichern'),'form-grid')) + card('Soldatenakten', table(['Discord-ID','Rang','Eintritt','Einheit','Letzte Aktivität'], rowsHtml));
+  const body = card('Personalakte anlegen / aktualisieren', form('/personalakten/save', field('Discord User-ID','user_id','', 'text',true) + field('Rang','rank','Rekrut','text',true) + field('Eintrittsdatum','joined_at','','date') + select('Einheit','unit_id',options) + button('Akte speichern'), 'form-grid')) + card('Verlaufseintrag hinzufügen', form('/personalakten/event', field('Discord User-ID','user_id','','text',true) + select('Eintragstyp','event_type',[['promotion','Beförderung'],['warning','Verwarnung'],['activity','Aktivität']]) + field('Neuer Rang / Grund / Aktivität','value','','text',true) + button('Eintrag speichern'),'form-grid')) + card('Soldatenakten', table(['Mitglied','Rang','Eintritt','Einheit','Letzte Aktivität'], rowsHtml));
   res.send(page('Personalakten', body, req.dashboardSession));
 });
 app.post('/personalakten/save', requireSession, async (req, res) => {
@@ -435,7 +435,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
   const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),escapeHtml(r.payload?.title || 'Gespeichertes Embed'),escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))]);
   const scheduledRows=scheduled.map(item=>[
     escapeHtml(item.payload?.title||item.payload?.description?.slice(0,55)||'Ohne Titel'),
-    escapeHtml(embedChannels.get(String(item.channel_id)) || item.channel_id),
+    escapeHtml(embedChannels.has(String(item.channel_id)) ? '#' + embedChannels.get(String(item.channel_id)) : item.channel_id),
     escapeHtml(item.schedule_type==='once'?'Einmalig':'Wiederkehrend ('+item.interval_minutes+' Min.)'),
     escapeHtml(item.next_run_at?new Date(item.next_run_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'}):'—'),
     escapeHtml(item.status==='sent'?'Gesendet':item.status==='cancelled'?'Abgebrochen':item.status==='active'?'Aktiv':item.status),
