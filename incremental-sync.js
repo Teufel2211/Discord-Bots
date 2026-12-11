@@ -101,7 +101,9 @@ function affectedBots(changedPaths) {
     const normalized = file.replace(/\\/g, '/');
     const name = normalized.split('/').pop();
     if (/\.(md|txt|zip)$/i.test(name) || name === '.env.example' || name === '.env.sample') continue;
-    if (normalized.startsWith('bww/')) result.add('BWW');
+    if (normalized.startsWith('bww/website/')) result.add('BWW-DASHBOARD');
+    else if (normalized.startsWith('bww/src/')) result.add('BWW');
+    else if (normalized.startsWith('bww/')) { result.add('BWW'); result.add('BWW-DASHBOARD'); }
     else if (normalized.startsWith('twitch-chatbot/')) result.add('TTV');
     else if (normalized.startsWith('servercore/')) result.add('SC');
     else if (normalized === 'package.json' || normalized === 'package-lock.json') {
