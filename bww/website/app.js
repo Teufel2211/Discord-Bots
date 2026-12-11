@@ -426,13 +426,26 @@ app.get('/dashboard', requireSession, async (req, res) => {
   ]);
   const guild = guilds?.[0] || {};
   const bot = status?.[0] || {};
-  const body = '<div class="stats"><div class="stat"><small>Mitglieder</small><strong>' + (guild.member_count ?? '—') + '</strong></div><div class="stat"><small>Personalakten</small><strong>' + personnel.length + '</strong></div><div class="stat"><small>Einheiten</small><strong>' + units.length + '</strong></div><div class="stat"><small>Aktive Giveaways</small><strong>' + giveaways.length + '</strong></div></div>' + card('Serverstatus', '<div class="status-row"><span class="status ' + (bot.status === 'online' ? '' : 'off') + '"><i></i> ' + escapeHtml(bot.status || 'Unbekannt') + '</span><span class="muted">Letztes Update: ' + escapeHtml(bot.updated_at ? new Date(bot.updated_at).toLocaleString('de-DE') : 'Keine Daten') + '</span><span class="muted">Ping: ' + escapeHtml(bot.ping_ms ?? '—') + ' ms</span></div>') + card('Schnellaktionen', '<div class="actions">' + form('/actions/send', field('Kanal-ID','channel_id','','text',true) + textarea('Nachricht','content','',true) + button('Nachricht senden'), 'form-grid') + form('/actions/raid-lockdown','<p>Alle Textkanäle für @everyone sperren.</p>' + button('Lockdown aktivieren','danger')) + form('/actions/raid-restore','<p>Gespeicherte Kanalrechte wiederherstellen.</p>' + button('Lockdown aufheben')) + '</div>');
+  let channelOptions = [['', 'Kanal auswählen']];
+  let channelError = '';
+  try {
+    const resources = await getDiscordGuildResources(req.dashboardSession);
+    channelOptions = [['', 'Kanal auswählen'], ...resources.channels.map(channel => [channel.id, '#' + channel.name])];
+  } catch (error) {
+    channelError = '<p class="muted">Kanäle konnten nicht geladen werden: ' + escapeHtml(error.message) + '</p>';
+  }
+  const quickActionForm = form('/actions/send', select('Discord-Kanal','channel_id',channelOptions) + textarea('Nachricht','content','',true) + button('Nachricht senden'), 'form-grid');
+  const body = '<div class="stats"><div class="stat"><small>Mitglieder</small><strong>' + (guild.member_count ?? '—') + '</strong></div><div class="stat"><small>Personalakten</small><strong>' + personnel.length + '</strong></div><div class="stat"><small>Einheiten</small><strong>' + units.length + '</strong></div><div class="stat"><small>Aktive Giveaways</small><strong>' + giveaways.length + '</strong></div></div>' + card('Serverstatus', '<div class="status-row"><span class="status ' + (bot.status === 'online' ? '' : 'off') + '"><i></i> ' + escapeHtml(bot.status || 'Unbekannt') + '</span><span class="muted">Letztes Update: ' + escapeHtml(bot.updated_at ? new Date(bot.updated_at).toLocaleString('de-DE') : 'Keine Daten') + '</span><span class="muted">Ping: ' + escapeHtml(bot.ping_ms ?? '—') + ' ms</span></div>') + card('Schnellaktionen', '<div class="actions">' + channelError + quickActionForm + form('/actions/raid-lockdown','<p>Alle Textkanäle für @everyone sperren.</p>' + button('Lockdown aktivieren','danger')) + form('/actions/raid-restore','<p>Gespeicherte Kanalrechte wiederherstellen.</p>' + button('Lockdown aufheben')) + '</div>');
   res.send(page('Übersicht', body, req.dashboardSession));
 });
 
 app.post('/actions/send', requireSession, async (req,res) => {
   const channelId=String(req.body.channel_id||'').trim(), content=String(req.body.content||'').trim().slice(0,1900);
-  if(!/^\d{15,22}$/.test(channelId)||!content)return res.status(400).send('Kanal-ID oder Nachricht ungültig.');
+  if(!/^\d{15,22}$/.test(channelId)||!content)return res.status(400).send('Bitte einen Kanal auswählen und eine Nachricht eingeben.');
+  let resources;
+  try { resources=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { return res.status(503).send('Discord-Kanäle konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!resources.channels.some(channel=>String(channel.id)===channelId))return res.status(400).send('Der ausgewählte Kanal gehört nicht zu diesem Server.');
   await queueAction(req,'send_message',{channel_id:channelId,content});
   res.redirect('/dashboard');
 });
