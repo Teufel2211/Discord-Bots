@@ -99,6 +99,7 @@ function form(action, content, cls = '') { return '<form class="' + cls + '" met
 const discordNameCache = new Map();
 const discordChannelCache = new Map();
 const discordRoleCache = new Map();
+const discordMemberListCache = new Map();
 const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
 const DISCORD_API = 'https://discord.com/api/v10';
 const SNOWFLAKE = /^\d{15,22}$/;
@@ -238,6 +239,36 @@ async function getDiscordGuildResources(session) {
     expiresAt: Date.now() + DISCORD_NAME_CACHE_MS
   });
   return { channels: textChannels, roles: selectableRoles };
+}
+
+async function getDiscordGuildMembers(session) {
+  const guildId = String(session.guild_id || '');
+  if (!SNOWFLAKE.test(guildId)) throw new Error('Ungültige Discord-Server-ID.');
+  if (!process.env.DISCORD_TOKEN) throw new Error('DISCORD_TOKEN fehlt im Dashboard-Prozess.');
+  const cached = discordMemberListCache.get(guildId);
+  if (cached && cached.expiresAt > Date.now()) return cached.members;
+
+  const members = [];
+  let after = '';
+  // Discord paginiert Mitglieder in Seiten von maximal 1.000; begrenze die
+  // Dropdown-Liste auf 10.000 Einträge, damit das Dashboard nicht endlos lädt.
+  for (let page = 0; page < 10; page++) {
+    const query = '?limit=1000' + (after ? '&after=' + encodeURIComponent(after) : '');
+    const batch = await discordApi('/guilds/' + guildId + '/members' + query);
+    if (!Array.isArray(batch)) throw new Error('Discord hat eine ungültige Mitgliederliste zurückgegeben.');
+    members.push(...batch.filter(member => SNOWFLAKE.test(String(member.user?.id || ''))));
+    if (batch.length < 1000) break;
+    after = String(batch[batch.length - 1]?.user?.id || '');
+    if (!SNOWFLAKE.test(after)) break;
+  }
+
+  const result = members.map(member => ({
+    id: String(member.user.id),
+    name: String(member.nick || member.user.global_name || member.user.username || member.user.id),
+    username: String(member.user.username || '')
+  })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  discordMemberListCache.set(guildId, { members: result, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+  return result;
 }
 
 function settingsPathName(path) {
@@ -579,8 +610,13 @@ app.post('/embeds/edit',requireSession,async(req,res)=>{
 app.get('/dm',requireSession,async(req,res)=>{
   const threads=await db('bww_dm_threads?select=id,requester_id,recipient_id,status,last_message_at,created_at,reply_count,max_replies&guild_id=eq.'+req.dashboardSession.guild_id+'&status=eq.open&order=last_message_at.desc&limit=50',{headers:{Prefer:'return=representation'}});
   const threadUsers = await resolveDiscordUserNames(req.dashboardSession, threads.flatMap(thread => [thread.requester_id, thread.recipient_id]));
+  let members=[], memberError='';
+  try { members=await getDiscordGuildMembers(req.dashboardSession); }
+  catch(error) { memberError='Discord-Mitglieder konnten nicht geladen werden: '+error.message; }
+  const memberOptions=members.map(member=>'<option value="'+escapeHtml(member.id)+'">'+escapeHtml(member.name)+(member.username&&member.username!==member.name?' (@'+escapeHtml(member.username)+')':'')+'</option>').join('');
   const rows=threads.map(t=>[escapeHtml(threadUsers.get(String(t.requester_id)) || t.requester_id),escapeHtml(threadUsers.get(String(t.recipient_id)) || t.recipient_id),escapeHtml((Number(t.reply_count)||0)+' / '+(Number(t.max_replies)===0?'∞':Number(t.max_replies)||5)),escapeHtml(t.last_message_at?new Date(t.last_message_at).toLocaleString('de-DE'):'—'),form('/dm/close',field('Dialog-ID','id',t.id,'hidden')+button('Dialog schließen','danger'))]);
-  const body=card('Nachricht über den Bot senden',form('/dm/send',field('Discord User-ID','user_id','','text',true)+textarea('Nachricht','content','',true)+field('Maximale Antworten des Nutzers (0 = unbegrenzt)','max_replies',5,'number',true)+button('DM-Dialog starten'),'form-grid')+'<p class="muted">Das Limit zählt nur Antworten des angeschriebenen Nutzers. Mitarbeiter können weiterhin unbegrenzt antworten. Bei erreichtem Limit wird der Dialog automatisch geschlossen.</p>')+card('Offene DM-Dialoge',table(['Mitarbeiter','Empfänger','Antworten','Letzte Nachricht','Aktion'],rows));
+  const memberSelect='<label class="field"><span>Discord-Mitglied</span><select name="user_id" required><option value="">Mitglied auswählen</option>'+memberOptions+'</select></label>';
+  const body=card('Nachricht über den Bot senden',(memberError?alertBox(memberError,'error'):'')+form('/dm/send',memberSelect+textarea('Nachricht','content','',true)+field('Maximale Antworten des Nutzers (0 = unbegrenzt)','max_replies',5,'number',true)+button('DM-Dialog starten'),'form-grid')+'<p class="muted">Das Limit zählt nur Antworten des angeschriebenen Nutzers. Mitarbeiter können weiterhin unbegrenzt antworten. Bei erreichtem Limit wird der Dialog automatisch geschlossen.</p>')+card('Offene DM-Dialoge',table(['Mitarbeiter','Empfänger','Antworten','Letzte Nachricht','Aktion'],rows));
   res.send(page('DM-System',body,req.dashboardSession));
 });
 app.post('/dm/close',requireSession,async(req,res)=>{
@@ -590,8 +626,11 @@ app.post('/dm/close',requireSession,async(req,res)=>{
 });
 app.post('/dm/send',requireSession,async(req,res)=>{
   const userId=String(req.body.user_id||'').trim(),content=String(req.body.content||'').trim().slice(0,1800),rawLimit=String(req.body.max_replies??'5').trim(),maxReplies=Number(rawLimit);
-  if(!/^\\d{15,22}$/.test(userId)||!content)return res.status(400).send('Nutzer-ID oder Nachricht ungültig.');
+  if(!/^\\d{15,22}$/.test(userId)||!content)return res.status(400).send('Bitte ein Discord-Mitglied auswählen und eine Nachricht eingeben.');
   if(!/^\\d{1,4}$/.test(rawLimit)||!Number.isInteger(maxReplies)||maxReplies<0||maxReplies>1000)return res.status(400).send('Das Antwortlimit muss zwischen 0 und 1000 liegen.');
+  let members;
+  try { members=await getDiscordGuildMembers(req.dashboardSession); } catch(error) { return res.status(503).send('Discord-Mitglieder konnten nicht überprüft werden: '+escapeHtml(error.message)); }
+  if(!members.some(member=>member.id===userId))return res.status(400).send('Das ausgewählte Mitglied gehört nicht zu diesem Discord-Server.');
   await queueAction(req,'dm_thread',{user_id:userId,content,max_replies:maxReplies});
   res.redirect('/dm');
 });
