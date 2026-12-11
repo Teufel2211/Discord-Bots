@@ -106,7 +106,9 @@ Die wichtigsten Setup-Schritte:
 - `/setup-verify` – Verifizierungskanal und Verifizierungsrolle konfigurieren.
 - `/setup-status` – Statusnachricht in einem Textkanal erstellen.
 - `/setup-logs` – getrennte Kanäle für Bot-Ereignisse und Command-/Feature-Protokolle konfigurieren.
-- `/rover-lookup` – RoVer-Verknüpfung eines Mitglieds abfragen (Administrator).
+- `/rover-freigabe` – eigene Einwilligung zur RoVer-Datenabfrage anfordern.
+- `/rover-lookup` – eigene freigegebene Roblox-Verknüpfung anzeigen.
+- `/rover-sync` – eigene RoVer-Rollen und den eigenen Nickname synchronisieren.
 - `/setup-permission` – Rollen für unterstützte Commands freischalten.
 
 ## Protokollierung und RoVer-API
@@ -121,7 +123,19 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 ### RoVer
 
-`ROVER_API_KEY` wird in `bww/.env` gesetzt und niemals in Supabase oder Git gespeichert. Der Key wird als Bearer-Token an `https://registry.rover.link/api` gesendet. Alle RoVer-Befehle sind Administratoren vorbehalten und verwenden ausschließlich den aktuellen Discord-Server als Geltungsbereich.\n\n- `/rover-lookup user:@Mitglied` – Discord-Mitglied zu Roblox-Konto auflösen (Roblox-ID und gecachten Benutzernamen).\n- `/rover-roblox-lookup roblox_id:123456` – zu einer Roblox-ID alle im Server freigegebenen Discord-Verknüpfungen anzeigen.\n- `/rover-sync user:@Mitglied` – RoVer-Rollen und Nickname für ein Mitglied erneut synchronisieren; zeigt hinzugefügte, entfernte, nicht verwaltbare und fehlgeschlagene Rollen.\n\nDie RoVer-API kann nur Daten bereitstellen, wenn die betreffende Person die Freigabe für den Server beziehungsweise andere Bots im Server erteilt hat. Die Synchronisierung führt RoVer selbst aus und richtet sich nach den dort eingerichteten Role-Bindings und Nickname-Regeln. Ein fehlender Key, ein ungültiger Key, fehlende Freigaben und Rate-Limits werden als verständliche Fehler angezeigt.
+`ROVER_API_KEY` wird ausschließlich in `bww/.env` oder als geheime Hoster-Umgebungsvariable gespeichert. Der Key wird als Bearer-Token serverseitig an `https://registry.rover.link/api` gesendet.
+
+Alle RoVer-Abfragen werden durch eine Interaktion des jeweils abgefragten Benutzers ausgelöst. Deshalb beziehen sich die Befehle ausschließlich auf das eigene Discord-Konto des Aufrufenden:
+
+- `/rover-freigabe` – sendet über RoVer eine Einwilligungsanfrage per Direktnachricht. Der Nutzer erlaubt oder verweigert dort den Zugriff.
+- `/rover-lookup` – zeigt die eigene Roblox-ID und den gecachten Roblox-Benutzernamen, sofern die Einwilligung vorliegt.
+- `/rover-sync` – lässt RoVer die eigenen Rollen und den eigenen Nickname erneut synchronisieren. Dafür ist der separate Zugriff auf die RoVer-Update-API erforderlich.
+
+Die Suche nach beliebigen Roblox-IDs beziehungsweise fremden Discord-Mitgliedern wurde entfernt, damit keine Daten von Personen ohne deren eigene Interaktion abgefragt werden. API-Antworten werden ausschließlich in der ephemeren Antwort des Aufrufenden verwendet und nicht in Supabase, Dateien oder Logs gespeichert. Dadurch werden neu abgerufene RoVer-Benutzerdaten nicht länger als 30 Tage aufbewahrt.
+
+Der Client begrenzt Anfragen zusätzlich auf höchstens fünf innerhalb eines rollierenden 10-Sekunden-Fensters. Bei HTTP 429 wird `Retry-After` ausgewertet und jede weitere Anfrage bis zum Ablauf der Sperre angehalten. Fehlerantworten werden nur dann als JSON dekodiert, wenn der Content-Type `application/json` enthält; Cloudflare-HTML-Antworten werden als Text behandelt.
+
+Die RoVer-Update-API kann unabhängig vom normalen API-Key eine Freischaltung erfordern. Bei HTTP 402 muss RoVer den Zugriff für den Server oder Bot freigeben: https://rover.link/contact.
 
 ## Server-Backup und Wiederherstellung
 
