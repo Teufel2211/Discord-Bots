@@ -5,7 +5,7 @@ const { sendEmbedWithPing } = require('./embedDelivery');
 const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
-const { startGiveaway } = require('./giveaway');
+const { startGiveaway, loadGiveaways, finalizeGiveaway, rerollGiveaway, deleteGiveaway } = require('./giveaway');
 
 function hashCode(value) { return crypto.createHash('sha256').update(String(value)).digest('hex'); }
 async function issueDashboardCode(guildId, userId) {
@@ -78,6 +78,22 @@ async function processAction(client, action) {
       });
       return;
     }
+    case 'giveaway_end': {
+      const giveaway = loadGiveaways().find(item => item.id === String(p.id || '') && String(item.guildId) === String(guild.id));
+      if (!giveaway || !giveaway.active) throw new Error('Aktives Giveaway nicht gefunden.');
+      await finalizeGiveaway(client, giveaway, action.created_by);
+      return;
+    }
+    case 'giveaway_reroll': {
+      const giveaway = loadGiveaways().find(item => item.id === String(p.id || '') && String(item.guildId) === String(guild.id));
+      if (!giveaway || giveaway.active) throw new Error('Beendetes Giveaway nicht gefunden.');
+      const result = await rerollGiveaway(client, giveaway.id, action.created_by);
+      if (!result.ok) throw new Error(result.error || 'Reroll fehlgeschlagen.');
+      return;
+    }
+    case 'giveaway_delete':
+      await deleteGiveaway(client, String(p.id || ''), action.created_by, guild.id);
+      return;
     case 'raid_lockdown':
       await lockdownGuild(guild, action.created_by, p.reason || 'Dashboard-Lockdown');
       return;
