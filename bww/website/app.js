@@ -215,6 +215,91 @@ function collectSnowflakes(value, output = new Set()) {
   return [...output];
 }
 
+async function getDiscordGuildResources(session) {
+  if (!SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) {
+    return { channels: [], roles: [] };
+  }
+  const [channels, roles] = await Promise.all([
+    discordApi('/guilds/' + session.guild_id + '/channels'),
+    discordApi('/guilds/' + session.guild_id + '/roles')
+  ]);
+  const textChannels = channels
+    .filter(channel => [0, 5].includes(Number(channel.type)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+  const selectableRoles = roles
+    .filter(role => String(role.id) !== String(session.guild_id))
+    .sort((a, b) => Number(b.position || 0) - Number(a.position || 0));
+  discordChannelCache.set(String(session.guild_id), {
+    names: new Map(channels.map(channel => [String(channel.id), String(channel.name || channel.id)])),
+    expiresAt: Date.now() + DISCORD_NAME_CACHE_MS
+  });
+  discordRoleCache.set(String(session.guild_id), {
+    names: new Map(roles.map(role => [String(role.id), String(role.name || role.id)])),
+    expiresAt: Date.now() + DISCORD_NAME_CACHE_MS
+  });
+  return { channels: textChannels, roles: selectableRoles };
+}
+
+function settingsPathName(path) {
+  return 'setting:' + encodeURIComponent(JSON.stringify(path));
+}
+
+function renderSettingsControls(value, resources, path = []) {
+  if (Array.isArray(value)) {
+    const key = String(path[path.length - 1] || '');
+    const isRoleList = key === 'roleIds' || path[0] === 'permissions';
+    if (isRoleList && value.every(item => typeof item === 'string')) {
+      const selected = new Set(value.map(String));
+      const options = resources.roles.map(role =>
+        '<option value="' + escapeHtml(role.id) + '" ' + (selected.has(String(role.id)) ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
+      ).join('');
+      return '<label class="field"><span>' + escapeHtml(path.join(' · ')) + ' — Rollen (Mehrfachauswahl)</span><input type="hidden" name="' + settingsPathName(path) + '" value=""><select name="' + settingsPathName(path) + '" multiple size="6" style="min-height:140px">' + options + '</select></label>';
+    }
+    return value.map((item, index) => renderSettingsControls(item, resources, [...path, index])).join('');
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).map(([key, item]) => {
+      const nextPath = [...path, key];
+      if (item && typeof item === 'object') {
+        return '<details class="settings-group" open><summary>' + escapeHtml(key) + '</summary><div class="form-grid">' + renderSettingsControls(item, resources, nextPath) + '</div></details>';
+      }
+      const normalized = key.toLowerCase();
+      if (typeof item === 'string' && /^(channelid|channel_id)$/.test(normalized)) {
+        const exists = resources.channels.some(channel => String(channel.id) === item);
+        const options = resources.channels.map(channel =>
+          '<option value="' + escapeHtml(channel.id) + '" ' + (String(channel.id) === item ? 'selected' : '') + '>#' + escapeHtml(channel.name) + '</option>'
+        ).join('');
+        return '<label class="field"><span>' + escapeHtml(nextPath.join(' · ')) + ' — Kanal</span><select name="' + settingsPathName(nextPath) + '">' +
+          (exists ? '' : '<option value="' + escapeHtml(item) + '" selected>[Nicht verfügbar] ' + escapeHtml(item) + '</option>') +
+          '<option value="">Nicht festgelegt</option>' + options + '</select></label>';
+      }
+      if (typeof item === 'string' && /^(roleid|role_id)$/.test(normalized)) {
+        const exists = resources.roles.some(role => String(role.id) === item);
+        const options = resources.roles.map(role =>
+          '<option value="' + escapeHtml(role.id) + '" ' + (String(role.id) === item ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
+        ).join('');
+        return '<label class="field"><span>' + escapeHtml(nextPath.join(' · ')) + ' — Rolle</span><select name="' + settingsPathName(nextPath) + '">' +
+          (exists ? '' : '<option value="' + escapeHtml(item) + '" selected>[Nicht verfügbar] ' + escapeHtml(item) + '</option>') +
+          '<option value="">Nicht festgelegt</option>' + options + '</select></label>';
+      }
+      return '';
+    }).join('');
+  }
+  return '';
+}
+
+function setNestedSetting(target, path, value) {
+  let current = target;
+  for (let index = 0; index < path.length - 1; index++) {
+    const key = path[index];
+    if (current == null || typeof current !== 'object' || !(key in current)) throw new Error('Ungültiger Einstellungs-Pfad.');
+    current = current[key];
+  }
+  const last = path[path.length - 1];
+  if (!path.length || current == null || typeof current !== 'object' || !(last in current)) throw new Error('Ungültiger Einstellungs-Pfad.');
+  current[last] = value;
+}
+
 function replaceSnowflakes(value, maps) {
   if (Array.isArray(value)) return value.map(item => replaceSnowflakes(item, maps));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceSnowflakes(item, maps)]));
@@ -443,7 +528,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
     item.status==='active'?form('/embeds/cancel',field('Plan-ID','id',item.id,'hidden')+button('Abbrechen','danger')):'—'
   ]);
   const body=card('Embed erstellen und planen',form('/embeds/send',
-    field('Kanal-ID','channel_id','','text',true)+field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Ping vor dem Embed (optional)','ping','','text',false)+field('Farbe (HEX)','color','#2F3136')+
+    select('Kanal','channel_id',[['','Kanal auswählen'], ...((await getDiscordGuildResources(req.dashboardSession)).channels.map(channel=>[channel.id,'#'+channel.name]))]) + field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Ping vor dem Embed (optional)','ping','','text',false)+field('Farbe (HEX)','color','#2F3136')+
     select('Versandart','schedule_type',[['now','Sofort senden'],['once','Einmalig planen'],['recurring','Wiederkehrend senden']],'now')+
     field('Datum und Uhrzeit (Europe/Berlin)','scheduled_at','','datetime-local')+
     field('Wiederholung alle X Minuten','interval_minutes',60,'number')+
@@ -457,7 +542,9 @@ app.post('/embeds/send',requireSession,async(req,res)=>{
   const channelId=String(req.body.channel_id||'').trim();
   const embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').trim().slice(0,4000),image:String(req.body.image||'').trim().slice(0,1000),color:String(req.body.color||'#2F3136').trim(),ping:String(req.body.ping||'').trim().slice(0,1900)};
   const mode=String(req.body.schedule_type||'now');
-  if(!/^\\d{15,22}$/.test(channelId)||!embed.description)return res.status(400).send('Kanal-ID und Text sind erforderlich.');
+  if(!SNOWFLAKE.test(channelId)||!embed.description)return res.status(400).send('Bitte einen gültigen Kanal auswählen und einen Text eingeben.');
+  const availableChannels=await getDiscordGuildResources(req.dashboardSession);
+  if(!availableChannels.channels.some(channel=>String(channel.id)===channelId))return res.status(400).send('Der ausgewählte Kanal gehört nicht zu diesem Server.');
   if(!/^#[0-9a-fA-F]{6}$/.test(embed.color))return res.status(400).send('Die Embed-Farbe muss ein HEX-Wert wie #2F3136 sein.');
   if(mode==='now'){
     await queueAction(req,'embed_send',{channel_id:channelId,embed});
@@ -517,15 +604,68 @@ app.get('/giveaways',requireSession,async(req,res)=>{
 });
 app.get('/einstellungen',requireSession,async(req,res)=>{
   const settings=await getSettings(req.dashboardSession.guild_id);
-  const ids = collectSnowflakes(settings);
-  const [userNames, channelNames, roleNames] = await Promise.all([
-    resolveDiscordUserNames(req.dashboardSession, ids),
-    resolveDiscordChannelNames(req.dashboardSession, ids),
-    resolveDiscordRoleNames(req.dashboardSession, ids)
-  ]);
-  const readableSettings = replaceSnowflakes(settings, [userNames, channelNames, roleNames]);
-  const body=card('Server-Einstellungen', '<p class="muted">Zentrale Konfiguration aus bww_guild_settings. Discord-Benutzer-, Kanal- und Rollen-IDs werden soweit möglich als Namen dargestellt; die gespeicherten Werte bleiben unverändert.</p><pre class="settings-json">'+escapeHtml(JSON.stringify(readableSettings,null,2))+'</pre>');
+  let resources={channels:[],roles:[]};
+  let resourceError='';
+  try { resources=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { resourceError='Discord-Kanäle und -Rollen konnten nicht geladen werden: '+error.message; }
+  const controls=renderSettingsControls(settings,resources);
+  const body=card('Discord-Kanäle und Rollen auswählen',
+    (resourceError ? alertBox(resourceError,'error') : '') +
+    '<p class="muted">Wähle vorhandene Discord-Kanäle und Rollen direkt aus. Mehrfachauswahl: Strg (Windows) bzw. Cmd (Mac) gedrückt halten. Die Datenbank speichert weiterhin die Discord-IDs.</p>' +
+    form('/einstellungen/save', (controls || '<p class="muted">Keine Kanal- oder Rollen-Zuordnungen in den aktuellen Einstellungen gefunden.</p>') + button('Auswahl speichern'), 'form-grid')
+  ) + card('Server-Einstellungen (Lesemodus)',
+    '<p class="muted">Weitere Konfigurationswerte werden hier unverändert angezeigt.</p><pre class="settings-json">'+escapeHtml(JSON.stringify(settings,null,2))+'</pre>');
   res.send(page('Einstellungen',body,req.dashboardSession));
+});
+app.post('/einstellungen/save',requireSession,async(req,res)=>{
+  const guildId=req.dashboardSession.guild_id;
+  const settings=await getSettings(guildId);
+  let resources;
+  try { resources=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { return res.status(503).send('Discord-Kanäle und -Rollen sind derzeit nicht erreichbar: '+escapeHtml(error.message)); }
+  const channelIds=new Set(resources.channels.map(channel=>String(channel.id)));
+  const roleIds=new Set(resources.roles.map(role=>String(role.id)));
+  try {
+    for(const [fieldName,raw] of Object.entries(req.body||{})) {
+      if(!fieldName.startsWith('setting:')) continue;
+      const path=JSON.parse(decodeURIComponent(fieldName.slice('setting:'.length)));
+      if(!Array.isArray(path)||!path.length) throw new Error('Ungültiger Einstellungs-Pfad.');
+      const key=String(path[path.length-1]).toLowerCase();
+      const isChannel=/^(channelid|channel_id)$/.test(key);
+      const isRole=/^(roleid|role_id)$/.test(key);
+      const isRoleList=key==='roleids'||path[0]==='permissions';
+      if(!isChannel&&!isRole&&!isRoleList) throw new Error('Dieses Feld darf nicht geändert werden.');
+      const values=Array.isArray(raw)?raw:[raw];
+      if(isChannel) {
+        const value=String(raw||'');
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        if(value&&value!==String(previous||'')&&!channelIds.has(value)) throw new Error('Der ausgewählte Kanal gehört nicht zu diesem Server.');
+        setNestedSetting(settings,path,value);
+      } else if(isRole) {
+        const value=String(raw||'');
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        if(value&&value!==String(previous||'')&&!roleIds.has(value)) throw new Error('Die ausgewählte Rolle gehört nicht zu diesem Server.');
+        setNestedSetting(settings,path,value);
+      } else {
+        const selected=[...new Set(values.map(String).filter(Boolean))];
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        const allowedRoles=new Set([...roleIds,...(Array.isArray(previous)?previous.map(String):[])]);
+        if(selected.some(id=>!allowedRoles.has(id))) throw new Error('Eine ausgewählte Rolle gehört nicht zu diesem Server.');
+        setNestedSetting(settings,path,selected);
+      }
+    }
+  } catch(error) {
+    return res.status(400).send(escapeHtml(error.message));
+  }
+  await db('bww_guild_settings?on_conflict=guild_id',{
+    method:'POST',
+    headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+    body:JSON.stringify({guild_id:guildId,settings,updated_by:req.dashboardSession.user_id,updated_at:new Date().toISOString()})
+  });
+  res.redirect('/einstellungen');
 });
 
 app.get('/protokoll',requireSession,async(req,res)=>{
