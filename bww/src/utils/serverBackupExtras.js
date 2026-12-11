@@ -9,7 +9,7 @@ function cleanJson(value) {
   try { return JSON.parse(JSON.stringify(value)); } catch { return null; }
 }
 
-async function captureMessages(guild, limitPerChannel = 1000) {
+async function captureMessages(guild, limitPerChannel = 1000, onProgress = null) {
   const channels = [];
   let totalMessages = 0;
   let attachmentBytes = 0;
@@ -29,6 +29,7 @@ async function captureMessages(guild, limitPerChannel = 1000) {
     } catch {}
   }
   const candidates = [...candidateMap.values()].filter(channel => channel.messages && channel.isTextBased?.());
+  try { await onProgress?.('Nachrichtenarchiv: ' + candidates.length + ' Textkanäle und Threads werden geprüft …'); } catch {}
 
   for (const channel of candidates) {
     if (totalMessages >= MAX_MESSAGES_TOTAL) {
@@ -41,6 +42,7 @@ async function captureMessages(guild, limitPerChannel = 1000) {
     try {
       while (saved.length < maxForChannel && totalMessages < MAX_MESSAGES_TOTAL) {
         const batch = await channel.messages.fetch({ limit: Math.min(100, maxForChannel - saved.length), ...(before ? { before } : {}) });
+        try { await onProgress?.('Nachrichtenarchiv: #' + channel.name + ' · ' + (saved.length + batch.size) + '/' + maxForChannel + ' Nachrichten, insgesamt ' + totalMessages + ' …'); } catch {}
         if (!batch.size) break;
         const ordered = [...batch.values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp);
         const batchSaved = [];
@@ -116,7 +118,8 @@ async function captureMessages(guild, limitPerChannel = 1000) {
   return { channels, totalMessages, attachmentBytes, warnings };
 }
 
-async function captureMembers(guild) {
+async function captureMembers(guild, onProgress = null) {
+  try { await onProgress?.('Mitgliederliste wird gesichert …'); } catch {}
   const warnings = [];
   try {
     const members = await guild.members.fetch();
@@ -137,7 +140,8 @@ async function captureMembers(guild) {
   }
 }
 
-async function captureExtendedGuildData(guild) {
+async function captureExtendedGuildData(guild, onProgress = null) {
+  try { await onProgress?.('Einladungen, Events, Bans, AutoMod und Webhooks werden gesichert …'); } catch {}
   const extras = { invites: [], scheduledEvents: [], bans: [], webhooks: [], autoModerationRules: [] };
   const warnings = [];
   try {
@@ -174,8 +178,11 @@ async function captureExtendedGuildData(guild) {
       exemptChannels: [...rule.exemptChannels.keys()]
     }));
   } catch (error) { warnings.push('AutoMod-Regeln konnten nicht gelesen werden: ' + error.message); }
+  let webhookChannelIndex = 0;
   for (const channel of guild.channels.cache.values()) {
     if (!channel.fetchWebhooks) continue;
+    webhookChannelIndex++;
+    try { await onProgress?.('Webhooks werden geprüft: #' + channel.name + ' (' + webhookChannelIndex + ') …'); } catch {}
     try {
       const hooks = await channel.fetchWebhooks();
       for (const hook of hooks.values()) {
@@ -183,8 +190,9 @@ async function captureExtendedGuildData(guild) {
         const avatarUrl = hook.avatarURL({ extension: 'png', size: 256 });
         if (avatarUrl) {
           try {
-            const response = await fetch(avatarUrl);
-            if (response.ok) {
+            const response = await fetch(avatarUrl, { signal: AbortSignal.timeout(10_000) });
+            const declaredLength = Number(response.headers.get('content-length') || 0);
+            if (response.ok && (!declaredLength || declaredLength <= 512 * 1024)) {
               const bytes = Buffer.from(await response.arrayBuffer());
               if (bytes.length && bytes.length <= 512 * 1024) avatar = bytes.toString('base64');
             }
@@ -203,19 +211,19 @@ async function createExtrasSnapshot(guild, options = {}) {
   if (options.includeMessages !== false && options.messageContentEnabled === false) {
     warnings.push('Nachrichten wurden nicht exportiert: Der Message Content Intent ist nicht aktiviert. Setze BWW_MESSAGE_CONTENT_INTENT=true und aktiviere Message Content Intent zusätzlich im Discord Developer Portal.');
   } else if (options.includeMessages !== false) {
-    const result = await captureMessages(guild, options.messageLimitPerChannel);
+    const result = await captureMessages(guild, options.messageLimitPerChannel, options.onProgress);
     extras.messageArchive = result.channels;
     extras.messageCount = result.totalMessages;
     extras.attachmentBytes = result.attachmentBytes;
     warnings.push(...result.warnings);
   }
   if (options.includeMembers !== false) {
-    const result = await captureMembers(guild);
+    const result = await captureMembers(guild, options.onProgress);
     extras.members = result.members;
     warnings.push(...result.warnings);
   }
   if (options.includeExtended !== false) {
-    const result = await captureExtendedGuildData(guild);
+    const result = await captureExtendedGuildData(guild, options.onProgress);
     Object.assign(extras, result.extras);
     warnings.push(...result.warnings);
   }

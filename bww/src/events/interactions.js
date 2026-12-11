@@ -167,12 +167,20 @@ module.exports = async (interaction, client) => {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup erstellen.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
     try {
+      let lastProgressAt = 0;
+      await interaction.editReply({ content: '⏳ **Server-Backup läuft …**\nDiscord-Serverdaten werden vorbereitet.' });
       const backup = await createServerBackup(interaction.guild, config, {
         includeMessages: interaction.options.getBoolean('nachrichten') !== false,
         messageContentEnabled: client.options.intents.has(GatewayIntentBits.MessageContent),
         messageLimitPerChannel: interaction.options.getInteger('nachrichten_limit') || 1000,
         includeMembers: interaction.options.getBoolean('mitglieder') !== false,
-        includeExtended: interaction.options.getBoolean('weitere_daten') !== false
+        includeExtended: interaction.options.getBoolean('weitere_daten') !== false,
+        onProgress: async (status) => {
+          const now = Date.now();
+          if (now - lastProgressAt < 5000) return;
+          lastProgressAt = now;
+          await interaction.editReply({ content: '⏳ **Server-Backup läuft …**\n' + String(status).slice(0, 500) }).catch(() => {});
+        }
       });
       const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
       const attachment = new AttachmentBuilder(backup.buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
@@ -695,9 +703,15 @@ module.exports = async (interaction, client) => {
     const message = interaction.options.getString('nachricht', true);
     const replyLimit = interaction.options.getInteger('antwortlimit') ?? 5;
     if (recipient.bot || recipient.id === interaction.user.id) return interaction.reply({ content: '❌ Bitte wähle einen anderen Nutzer (keinen Bot).', ...EPHEMERAL });
-    const id = await openDmThread(interaction.guildId, interaction.user.id, recipient, message, replyLimit);
-    const limitText = replyLimit === 0 ? 'unbegrenzt' : String(replyLimit);
-    return interaction.reply({ content: '✅ DM an <@' + recipient.id + '> gesendet. Antwortlimit: **' + limitText + '**. Antworten werden dir per DM weitergeleitet. Dialog-ID: `' + id + '`', ...EPHEMERAL });
+    try {
+      const dialog = await openDmThread(interaction.guildId, interaction.user.id, recipient, message, replyLimit);
+      const effectiveLimit = dialog.maxReplies;
+      const limitText = effectiveLimit === 0 ? 'unbegrenzt' : String(effectiveLimit);
+      const statusText = dialog.reused ? 'Die bestehende Unterhaltung wurde fortgesetzt.' : 'Ein neuer DM-Dialog wurde geöffnet.';
+      return interaction.reply({ content: '✅ DM an <@' + recipient.id + '> gesendet. ' + statusText + ' Antwortlimit: **' + limitText + '**. Antworten werden dir per DM weitergeleitet. Dialog-ID: `' + dialog.id + '`', ...EPHEMERAL });
+    } catch (error) {
+      return interaction.reply({ content: '❌ DM konnte nicht gestartet werden: ' + String(error.message || error).slice(0, 500), ...EPHEMERAL });
+    }
   }
   if (command === 'dm-stoppen') {
     const id = interaction.options.getString('id', true).trim();
