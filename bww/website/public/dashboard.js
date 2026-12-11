@@ -60,12 +60,12 @@
       const html = getCached(url) || await requestPage(url);
       if (id !== activeRequest) return;
       const parsed = new DOMParser().parseFromString(html, 'text/html');
-      const nextMain = parsed.querySelector('main');
+      const nextMain = parsed.querySelector('.app-main');
       if (!nextMain) {
         window.location.href = url;
         return;
       }
-      document.querySelector('main')?.replaceWith(nextMain);
+      document.querySelector('.app-main')?.replaceWith(nextMain);
       document.title = parsed.title || document.title;
       syncNavigation(url);
       if (push) history.pushState({ url }, '', url);
