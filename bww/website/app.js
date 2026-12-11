@@ -114,36 +114,41 @@ async function discordApi(pathname) {
   const token = process.env.DISCORD_TOKEN || '';
   if (!token) throw new Error('DISCORD_TOKEN fehlt.');
 
-  // Discord kann pro Route oder global drosseln. Alle Dashboard-Anfragen
-  // respektieren deshalb dieselbe Sperrzeit und 429-Antworten werden wiederholt.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const remaining = discordRateLimitUntil - Date.now();
-    if (remaining > 0) await wait(remaining);
-
-    const response = await fetch(DISCORD_API + pathname, {
-      headers: { Authorization: 'Bot ' + token },
-      signal: AbortSignal.timeout(10000)
-    });
-
-    if (response.status === 429) {
-      let payload = {};
-      try { payload = await response.json(); } catch {}
-      const retryAfter = Math.max(1, Number(payload.retry_after || response.headers.get('retry-after') || 1));
-      const delay = Math.min(30000, Math.ceil(retryAfter * 1000) + 250);
-      discordRateLimitUntil = Math.max(discordRateLimitUntil, Date.now() + delay);
-      console.warn('[BWW Dashboard] Discord Rate Limit; erneuter Versuch in ' + delay + ' ms (' + pathname + ').');
-      if (attempt < 4) continue;
-      throw new Error('Discord API HTTP 429 (Rate Limit; bitte später erneut versuchen)');
-    }
-
-    if (!response.ok) {
-      const error = new Error('Discord API HTTP ' + response.status);
-      error.status = response.status;
-      throw error;
-    }
-    return response.json();
+  // Nie einen HTTP-Request auf eine lange Discord-Sperrzeit warten lassen:
+  // Dashboard-Seiten müssen auch bei einem Discord-Rate-Limit sofort rendern.
+  const remaining = discordRateLimitUntil - Date.now();
+  if (remaining > 0) {
+    const seconds = Math.ceil(remaining / 1000);
+    const error = new Error('Discord API ist rate-limited. Erneuter Versuch in ca. ' + seconds + ' Sekunden.');
+    error.status = 429;
+    error.retryAfter = seconds;
+    throw error;
   }
-  throw new Error('Discord API Rate Limit konnte nicht aufgelöst werden.');
+
+  const response = await fetch(DISCORD_API + pathname, {
+    headers: { Authorization: 'Bot ' + token },
+    signal: AbortSignal.timeout(8000)
+  });
+
+  if (response.status === 429) {
+    let payload = {};
+    try { payload = await response.json(); } catch {}
+    const retryAfter = Math.max(1, Number(payload.retry_after || response.headers.get('retry-after') || 1));
+    // Nicht künstlich auf 30 Sekunden kürzen: Discords retry_after ist maßgeblich.
+    discordRateLimitUntil = Math.max(discordRateLimitUntil, Date.now() + Math.ceil(retryAfter * 1000) + 250);
+    const error = new Error('Discord API HTTP 429 (Rate Limit; erneuter Versuch in ca. ' + Math.ceil(retryAfter) + ' Sekunden).');
+    error.status = 429;
+    error.retryAfter = retryAfter;
+    console.warn('[BWW Dashboard] Discord Rate Limit; Dashboard bleibt verfügbar. Retry nach ' + Math.ceil(retryAfter) + ' s (' + pathname + ').');
+    throw error;
+  }
+
+  if (!response.ok) {
+    const error = new Error('Discord API HTTP ' + response.status);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
 }
 
 async function resolveDiscordUserNames(session, userIds = []) {
