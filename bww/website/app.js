@@ -101,6 +101,7 @@ const discordChannelCache = new Map();
 const discordRoleCache = new Map();
 const discordMemberListCache = new Map();
 const discordGuildResourcesInFlight = new Map();
+const discordGuildResourcesCache = new Map();
 const discordMemberListInFlight = new Map();
 let discordRateLimitUntil = 0;
 const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
@@ -252,14 +253,8 @@ async function getDiscordGuildResources(session) {
     return { channels: [], roles: [] };
   }
 
-  const channelCache = discordChannelCache.get(guildId);
-  const roleCache = discordRoleCache.get(guildId);
-  if (channelCache?.expiresAt > Date.now() && roleCache?.expiresAt > Date.now()) {
-    return {
-      channels: [...channelCache.names].map(([id, name]) => ({ id, name, type: 0 })),
-      roles: [...roleCache.names].filter(([id]) => id !== guildId).map(([id, name]) => ({ id, name, position: 0 }))
-    };
-  }
+  const cachedResources = discordGuildResourcesCache.get(guildId);
+  if (cachedResources?.expiresAt > Date.now()) return cachedResources.resources;
   if (discordGuildResourcesInFlight.has(guildId)) return discordGuildResourcesInFlight.get(guildId);
 
   const request = (async () => {
@@ -282,10 +277,21 @@ async function getDiscordGuildResources(session) {
       names: new Map(roles.map(role => [String(role.id), String(role.name || role.id)])),
       expiresAt
     });
-    return { channels: textChannels, roles: selectableRoles };
+    const resources = { channels: textChannels, roles: selectableRoles };
+    discordGuildResourcesCache.set(guildId, { resources, expiresAt });
+    return resources;
   })();
   discordGuildResourcesInFlight.set(guildId, request);
   try { return await request; }
+  catch (error) {
+    // Abgelaufene Daten bleiben bei einem Discord-Ausfall als Fallback nutzbar.
+    const stale = discordGuildResourcesCache.get(guildId);
+    if (stale) {
+      console.warn('[BWW Dashboard] Nutze zwischengespeicherte Discord-Kanäle/Rollen:', error.message);
+      return stale.resources;
+    }
+    throw error;
+  }
   finally { discordGuildResourcesInFlight.delete(guildId); }
 }
 
