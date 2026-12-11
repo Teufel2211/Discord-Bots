@@ -184,4 +184,4 @@ function startGiveawayLoop(client) {
   }, 10000);
 }
 
-module.exports = { loadGiveaways, saveGiveaways, giveawayContainer, giveawayMessage, drawWinners, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, startGiveawayLoop, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit, file };
+module.exports = { loadGiveaways, saveGiveaways, giveawayContainer, giveawayMessage, startGiveaway, drawWinners, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, startGiveawayLoop, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit, file };
