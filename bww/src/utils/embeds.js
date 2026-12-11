@@ -277,9 +277,6 @@ function welcomeComponents(message, member, options = {}) {
   container.addSeparatorComponents(
     new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false)
   );
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`-# <t:${Math.floor(Date.now() / 1000)}:F>`)
-  );
   if (options.imageUrl) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(
