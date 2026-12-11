@@ -84,7 +84,7 @@ textarea{min-height:90px;resize:vertical}
 input[type=checkbox]{width:16px;height:16px;accent-color:#9fba75}
 .check{display:flex;align-items:center;gap:9px}
 .button{display:inline-flex;align-items:center;justify-content:center;min-height:37px;padding:8px 14px;border:1px solid #71884e;border-radius:8px;background:linear-gradient(180deg,#70874e,#526b3a);color:#fbfff5;font-size:10px;font-weight:800;cursor:pointer;transition:filter .15s,transform .15s,box-shadow .15s}
-.button:hover{filter:brightness(1.12);transform:translateY(-1px);box-shadow:0 5px 15px #0003}.button:active{transform:translateY(0)}
+.button:hover{filter:brightness(1.12);transform:translateY(-1px);box-shadow:0 5px 15px #0003}.button:active{transform:translateY(0)}.button:disabled{opacity:.65;cursor:wait;transform:none;filter:none;box-shadow:none}.button.is-loading:before{content:"";width:10px;height:10px;margin-right:8px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:button-spin .7s linear infinite}@keyframes button-spin{to{transform:rotate(360deg)}}
 .button.danger{border-color:#a5685e;background:linear-gradient(180deg,#98564d,#743b35)}
 .button.subtle{border-color:#394b3c;background:#202d24;color:#d2dfcf}
 .notice{margin-bottom:14px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:#cbd7c7;font-size:11px}
