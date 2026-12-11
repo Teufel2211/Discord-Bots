@@ -1,162 +1,129 @@
 :root{
-  color-scheme:light;
-  --canvas:#e9eae4;--paper:#f7f8f3;--white:#fff;--ink:#1a211e;--ink-2:#252e29;--ink-3:#36423b;
-  --muted:#758078;--muted-2:#929b93;--line:#d8dcd4;--line-dark:#36423b;
-  --accent:#d2a84e;--accent-deep:#a87d2e;--olive:#697d55;--olive-soft:#e5eadc;
-  --good:#3f7855;--bad:#a74e42;--warn:#a87d2e;--shadow:0 12px 32px rgba(27,35,29,.06);
+  color-scheme:dark;
+  --bg:#090d18;--bg-2:#0e1423;--surface:#121b2c;--surface-2:#172238;--surface-3:#1d2b43;
+  --ink:#f2f5fc;--muted:#91a0b8;--muted-2:#65758f;--line:#263650;--line-bright:#354968;
+  --accent:#52c7f5;--accent-2:#a78bfa;--good:#58c6e8;--bad:#ff6b83;--warn:#f5b95f;
+  --shadow:0 20px 60px #02061166;
 }
 *{box-sizing:border-box}
-html{min-height:100%;background:var(--canvas);scroll-behavior:smooth}
-body{margin:0;min-height:100vh;background:var(--canvas);color:var(--ink);font:13px/1.6 "Manrope","Segoe UI",sans-serif}
+html{min-height:100%;background:var(--bg);scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% -12%,#1b2b4a66 0,transparent 42%),var(--bg);color:var(--ink);font:14px/1.55 "Fira Sans",Arial,sans-serif}
 a{color:inherit}button,input,textarea,select{font:inherit}
-.sidebar{position:fixed;z-index:30;inset:0 auto 0 0;width:258px;padding:24px 18px 16px;background:var(--ink);color:#e9eee7;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#566158 transparent}
-.brand{height:46px;display:flex;align-items:center;gap:12px;padding:0 4px;margin-bottom:27px;text-decoration:none}
-.brand-mark{position:relative;width:39px;height:39px;flex:0 0 39px;display:grid;place-items:center;border:1px solid #6e765f;background:#343e32;color:#f5f2e7;font:700 13px "Space Grotesk";letter-spacing:-.08em}
-.brand-mark:before{content:"";position:absolute;inset:4px;border:1px solid #c9a34e66}
-.brand-mark i{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;background:var(--accent);border:2px solid var(--ink)}
-.brand-copy strong,.brand-copy small{display:block}
-.brand-copy strong{font:700 13px "Space Grotesk";letter-spacing:.07em;color:#f1f3eb}
-.brand-copy strong span{color:#d4ad5b}
-.brand-copy small{margin-top:3px;color:#8f9a8f;font:9px "DM Mono",monospace;letter-spacing:.08em}
-.workspace-card{display:flex;align-items:center;gap:10px;padding:12px 10px;margin-bottom:28px;border:1px solid #414a40;background:#222b25}
-.workspace-emblem{width:34px;height:34px;display:grid;place-items:center;background:#d0aa59;color:#202720;font:700 16px "Space Grotesk"}
-.workspace-copy{min-width:0;display:grid;gap:2px}
-.workspace-copy small,.workspace-copy span{font:8px "DM Mono",monospace;letter-spacing:.08em;color:#9da79b}
-.workspace-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f2f4ee;font-size:10px}
-.workspace-copy span{display:flex;align-items:center;gap:5px;color:#b9c5b4}
-.workspace-copy span i{width:5px;height:5px;border-radius:50%;background:#83b18a}
-.workspace-chevron{margin-left:auto;color:#879287}
-.nav-caption{display:flex;justify-content:space-between;padding:0 7px 10px;color:#7f8a80;font:9px "DM Mono",monospace;letter-spacing:.12em}
-.nav-caption span{color:#566258}
-.sidebar nav{display:grid;gap:19px}
-.nav-group{display:grid;gap:3px}
-.nav-label{padding:0 8px 6px;color:#768176;font:9px "DM Mono",monospace;letter-spacing:.14em}
-.nav-link{position:relative;min-height:39px;display:flex;align-items:center;gap:11px;padding:8px 9px;border:1px solid transparent;color:#b3bcb2;text-decoration:none;font-size:11px;font-weight:650;transition:background .16s,color .16s,border-color .16s}
-.nav-index{width:23px;color:#758176;font:9px "DM Mono",monospace}
-.nav-text{flex:1}
-.nav-arrow{color:#657166;opacity:0;transform:translateX(-4px);transition:.16s}
-.nav-link:hover{background:#29332c;color:#fff}.nav-link:hover .nav-arrow{opacity:1;transform:none}
-.nav-link.active{border-color:#515b4c;background:#303a31;color:#fff;box-shadow:inset 3px 0 var(--accent)}
-.nav-link.active .nav-index{color:#e1bd6e}.nav-link.active .nav-arrow{opacity:1;color:#e1bd6e;transform:none}
-.sidebar-bottom{margin-top:auto}
-.sidebar-classification{display:flex;align-items:center;gap:10px;padding:12px 9px;margin:20px 0 14px;border:1px solid #3b453d;background:#202923}
-.classification-mark{width:27px;height:27px;display:grid;place-items:center;border:1px solid #6c765d;color:#d4b366}
-.sidebar-classification strong,.sidebar-classification small{display:block}
-.sidebar-classification strong{font:9px "DM Mono",monospace;letter-spacing:.1em;color:#e6eadf}
-.sidebar-classification small{margin-top:2px;color:#8d998e;font-size:9px}
-.sidebar-user{display:flex;align-items:center;gap:9px;padding:13px 2px 2px;border-top:1px solid #3a443c}
-.user-avatar{width:33px;height:33px;display:grid;place-items:center;border:1px solid #7d805e;background:#3c4937;color:#e8d59f;font:700 10px "Space Grotesk"}
-.user-meta{min-width:0;display:grid;gap:2px}.user-meta small{color:#89958b;font:8px "DM Mono",monospace;letter-spacing:.07em}.user-meta strong{max-width:145px;overflow:hidden;text-overflow:ellipsis;color:#e8eee6;font-size:9px}
-.sidebar-user form{margin-left:auto}
-.logout-button{width:29px;height:29px;border:1px solid #465148;background:#28332c;color:#c5cec2;cursor:pointer}.logout-button:hover{background:#3a463d;color:#fff}
-.app-main{min-height:100vh;margin-left:258px;padding:0 clamp(22px,3.5vw,58px) 25px;max-width:1900px}
-.topbar{height:57px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #d5d9d1}
-.breadcrumbs{display:flex;align-items:center;gap:9px;color:#879087;font:9px "DM Mono",monospace;letter-spacing:.08em}
-.breadcrumbs b{color:#b4bab1;font-weight:400}.breadcrumbs strong{color:#354139;font-weight:500}
-.topbar-right{display:flex;align-items:center;gap:14px}
-.live-indicator{display:inline-flex;align-items:center;gap:7px;color:#526e55;font:9px "DM Mono",monospace;letter-spacing:.04em;white-space:nowrap}
-.live-indicator i,.page-status i{width:6px;height:6px;border-radius:50%;background:#57916a;box-shadow:0 0 0 3px #57916a20}
-.topbar-divider{width:1px;height:17px;background:#d0d5cc}.topbar-date{color:#7b857c;font-size:10px}.topbar-clock{display:grid;place-items:center;width:25px;height:25px;border:1px solid #cdd2c9;color:#58635a;font:9px "DM Mono",monospace}
-.page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:32px 0 25px;margin-bottom:23px;border-bottom:1px solid #cfd4ca}
-.eyebrow{display:flex;align-items:center;gap:9px;color:#73805f;font:9px "DM Mono",monospace;letter-spacing:.13em}
-.eyebrow-line{width:20px;height:2px;background:var(--accent-deep)}.eyebrow-slash{color:#b1b8ac}
-h1{margin:10px 0 4px;color:#202a24;font:700 clamp(29px,3.4vw,43px)/1.08 "Space Grotesk",sans-serif;letter-spacing:-.055em}
-.heading-period{color:var(--accent-deep)}
-.page-subtitle{margin:8px 0 0;color:#778178;font-size:11px}
-.heading-meta{display:grid;justify-items:end;gap:8px}
-.page-status{display:inline-flex;align-items:center;gap:9px;padding:7px 10px;border:1px solid #c9d4c6;background:#edf2e9;color:#4f6b51;font:9px "DM Mono",monospace;letter-spacing:.05em;white-space:nowrap}
-.heading-date{color:#9aa198;font:8px "DM Mono",monospace;letter-spacing:.1em}
-.page-content{max-width:1500px;animation:content-in .2s ease-out}
-@keyframes content-in{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:none}}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:17px}
-.stat,.panel{position:relative;min-width:0;border:1px solid #d7dbd3;background:var(--paper);box-shadow:var(--shadow)}
-.stat{min-height:118px;padding:16px 17px 14px;overflow:hidden}
-.stat:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--olive)}
-.stat:after{content:"";position:absolute;right:13px;top:13px;width:23px;height:23px;border:1px solid #d8ddd2;transform:rotate(45deg)}
-.stat small{display:block;color:#79847a;font:9px "DM Mono",monospace;letter-spacing:.09em;text-transform:uppercase}
-.stat strong{display:block;margin-top:12px;color:#263129;font:700 30px/1 "Space Grotesk";letter-spacing:-.06em;font-variant-numeric:tabular-nums}
-.panel{margin-bottom:15px;padding:0}
-.panel-heading{position:relative;display:flex;align-items:center;gap:13px;padding:15px 18px 12px;border-bottom:1px solid #e0e3dc}
-.panel-kicker{color:#9b8a60;font:8px "DM Mono",monospace;letter-spacing:.1em;white-space:nowrap}
-.panel h2{margin:0;color:#2d3931;font:700 13px "Space Grotesk";letter-spacing:-.015em}
-.panel-rule{height:1px;flex:1;background:#e4e6df}
-.panel-body{padding:17px 18px 19px}
-.status-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}.status-row .muted{font-size:10px}
-.status{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #c8d7c7;background:#edf3e9;color:var(--good);font:9px "DM Mono",monospace}
-.status i{width:6px;height:6px;border-radius:50%;background:currentColor}.status.off{color:var(--bad);border-color:#e4c9c4;background:#f8eeeb}
-.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}
-.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:13px;align-content:start}
-.field{display:grid;gap:6px;color:#58645a;font:700 10px "Manrope"}
+button,a{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.masthead{height:76px;padding:0 clamp(20px,4vw,64px);display:flex;align-items:center;justify-content:space-between;gap:22px;border-bottom:1px solid var(--line);background:#090d18eF}
+.brand{display:flex;align-items:center;gap:13px;text-decoration:none;min-width:245px}
+.brand-symbol{width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--accent);background:#12243a;color:#fff;font:700 14px "Fira Code",monospace;letter-spacing:-.12em;box-shadow:4px 4px 0 #52c7f522}
+.brand-symbol span{color:var(--accent)}
+.brand-name{display:grid;gap:1px;font-size:12px;font-weight:800;letter-spacing:.08em}
+.brand-name b{color:var(--accent);font-weight:800}
+.brand-name small{margin-top:4px;color:var(--muted-2);font:9px "Fira Code",monospace;letter-spacing:.09em}
+.masthead-center{display:flex;align-items:center;gap:12px;color:var(--muted);font:10px "Fira Code",monospace;letter-spacing:.12em}
+.system-tag{color:var(--accent)}.system-divider{color:var(--muted-2)}
+.masthead-user{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:11px}
+.user-state{display:flex;align-items:center;gap:7px;color:#a6d9ed;font:9px "Fira Code",monospace;letter-spacing:.08em}
+.user-state i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px #52c7f5}
+.user-date{padding-right:14px;border-right:1px solid var(--line);font:10px "Fira Code",monospace}
+.user-avatar{width:31px;height:31px;display:grid;place-items:center;border:1px solid var(--line-bright);background:var(--surface-2);color:var(--accent);font:11px "Fira Code",monospace}
+.user-id{max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dce6f6;font-size:11px}
+.masthead-user form{margin:0}
+.logout-button{width:34px;height:34px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:17px;cursor:pointer}
+.logout-button:hover{border-color:var(--accent);color:var(--accent);background:#52c7f510}
+.primary-nav{border-bottom:1px solid var(--line);background:#0d1422}
+.nav-inner{max-width:1800px;margin:auto;padding:0 clamp(20px,4vw,64px);display:flex;align-items:stretch;gap:clamp(12px,2.1vw,34px);overflow-x:auto;scrollbar-width:thin}
+.nav-cluster{display:flex;align-items:center;gap:4px;flex:0 0 auto;padding:10px 0 9px}
+.nav-label{margin-right:7px;color:#61738e;font:8px "Fira Code",monospace;letter-spacing:.1em}
+.nav-link{min-height:36px;display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid transparent;text-decoration:none;color:#aab8cd;font-size:11px;font-weight:600;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+.nav-code{color:#60748f;font:9px "Fira Code",monospace}
+.nav-link:hover{border-color:var(--line-bright);background:#162239;color:#fff}
+.nav-link.active{border-color:#32617d;background:#112b40;color:#fff}
+.nav-link.active .nav-code{color:var(--accent)}
+.app-main{width:min(100% - 48px,1540px);margin:0 auto;padding:32px 0 24px}
+.page-overline{display:flex;align-items:center;gap:9px;color:#7587a2;font:9px "Fira Code",monospace;letter-spacing:.13em}
+.overline-mark{width:7px;height:7px;background:var(--accent);box-shadow:0 0 12px #52c7f588;transform:rotate(45deg)}
+.overline-separator{color:#43536c}
+.page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:13px 0 25px;margin-bottom:24px;border-bottom:1px solid var(--line)}
+h1{margin:0;color:#f4f7ff;font-size:clamp(30px,4vw,48px);font-weight:800;line-height:1.04;letter-spacing:-.055em}
+.page-subtitle{margin:10px 0 0;color:var(--muted);font-size:13px}
+.page-reference{display:grid;gap:5px;text-align:right;padding:8px 0 3px}
+.page-reference span{color:#647793;font:8px "Fira Code",monospace;letter-spacing:.13em}
+.page-reference strong{color:var(--accent);font:10px "Fira Code",monospace;letter-spacing:.08em}
+.page-content{min-height:240px;animation:page-in .22s ease-out}
+@keyframes page-in{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 18px}
+.stat,.panel{position:relative;min-width:0;border:1px solid var(--line);background:linear-gradient(145deg,#172238,#101827);box-shadow:var(--shadow)}
+.stat{min-height:122px;padding:17px 19px;overflow:hidden}
+.stat:before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:var(--accent)}
+.stat:after{content:"";position:absolute;right:-20px;bottom:-38px;width:100px;height:100px;border:1px solid #6c8fb51c;transform:rotate(45deg)}
+.stat small{display:block;color:#8da0ba;font:9px "Fira Code",monospace;letter-spacing:.1em;text-transform:uppercase}
+.stat strong{display:block;margin-top:13px;color:#f5f8ff;font:700 32px/1 "Fira Sans";letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.panel{margin-bottom:16px;overflow:hidden}
+.panel-heading{min-height:54px;display:flex;align-items:center;gap:13px;padding:13px 18px;border-bottom:1px solid var(--line);background:#18243a}
+.panel-kicker{color:var(--accent);font:8px "Fira Code",monospace;letter-spacing:.1em;white-space:nowrap}
+.panel h2{margin:0;color:#f1f5fd;font-size:13px;font-weight:700;letter-spacing:.01em}
+.panel-rule{height:1px;flex:1;background:linear-gradient(90deg,var(--line-bright),transparent)}
+.panel-body{padding:18px}
+.status-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}.status-row .muted{font-size:11px}
+.status{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #32617d;background:#10293b;color:#9bdcf5;font:9px "Fira Code",monospace}
+.status i{width:6px;height:6px;border-radius:50%;background:currentColor}.status.off{color:#ff9baa;border-color:#713b4c;background:#301c2a}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:13px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:15px;align-content:start}
+.field{display:grid;gap:7px;color:#aab9cf;font:600 11px "Fira Sans"}
 .field>span{display:block}
-input,textarea,select{width:100%;min-width:0;padding:10px 11px;border:1px solid #cbd1c8;border-radius:0;background:#fff;color:#27332b;font:11px "Manrope";transition:border-color .15s,box-shadow .15s}
-input::placeholder,textarea::placeholder{color:#a4aca3}
-input:focus,textarea:focus,select:focus{outline:none;border-color:#9c803f;box-shadow:0 0 0 3px #caa34d24}
-textarea{min-height:92px;resize:vertical}
-input[type=checkbox]{width:16px;height:16px;accent-color:#788b60}
+input,textarea,select{width:100%;min-width:0;padding:11px 12px;border:1px solid #30415c;border-radius:2px;background:#0b1321;color:#edf4ff;font:12px "Fira Sans";transition:border-color .15s,box-shadow .15s}
+input::placeholder,textarea::placeholder{color:#5d6e88}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px #52c7f51c}
+textarea{min-height:96px;resize:vertical}
+input[type=checkbox]{width:17px;height:17px;accent-color:#52c7f5}
 .check{display:flex;align-items:center;gap:9px}
-.button{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:39px;padding:9px 14px;border:1px solid #26342b;background:#26342b;color:#f7f8f2;font:700 10px "Manrope";cursor:pointer;transition:background .15s,transform .15s,box-shadow .15s}
-.button span{color:#d8b15c;font-size:14px}
-.button:hover{background:#3a4b3d;transform:translateY(-1px);box-shadow:0 6px 14px #25312720}
+.button{min-height:41px;display:inline-flex;align-items:center;justify-content:center;gap:13px;padding:10px 16px;border:1px solid var(--accent);border-radius:2px;background:var(--accent);color:#07111d;font:700 11px "Fira Sans";cursor:pointer;transition:filter .15s,transform .15s,box-shadow .15s}
+.button span{font-size:15px}
+.button:hover{filter:brightness(1.12);transform:translateY(-1px);box-shadow:0 8px 24px #52c7f52a}
 .button:active{transform:none}.button:disabled{opacity:.65;cursor:wait;transform:none;box-shadow:none}
-.button.is-loading:before{content:"";width:10px;height:10px;margin-right:2px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:button-spin .7s linear infinite}
+.button.is-loading:before{content:"";width:11px;height:11px;margin-right:2px;border:2px solid #07111d55;border-top-color:#07111d;border-radius:50%;animation:button-spin .7s linear infinite}
 @keyframes button-spin{to{transform:rotate(360deg)}}
-.button.danger{border-color:#914c40;background:#914c40}.button.danger span{color:#f3d0a1}
-.button.subtle{border-color:#c7cec4;background:#eef0e9;color:#344138}
-.notice{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:12px 14px;border:1px solid #d4d9ce;background:#f7f8f3;color:#465449;font-size:11px}
-.notice-mark{width:7px;height:7px;flex:0 0 7px;background:var(--olive);transform:rotate(45deg)}
-.table-wrap{overflow:auto;border:1px solid #dce0d8;background:#fff}
-table{width:100%;border-collapse:collapse;text-align:left;font-size:10px}
-th,td{padding:11px 12px;border-bottom:1px solid #e6e9e2;vertical-align:middle}
-th{position:sticky;top:0;background:#eef0e9;color:#6b776d;font:9px "DM Mono",monospace;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
-tbody tr{background:#fff}tbody tr:nth-child(even){background:#fafbf8}tbody tr:hover{background:#f1f4ec}tbody tr:last-child td{border-bottom:0}
-td form{min-width:185px;display:grid;gap:7px}td .button{min-height:31px;padding:6px 9px}
-.empty-state{padding:25px!important;text-align:center;color:#8a958b}.empty-state span{display:block;margin-bottom:5px;color:#b8c0b5;font:22px "Space Grotesk"}
-code{padding:3px 5px;background:#eef0e9;color:#586b4d;font:10px "DM Mono",monospace}
+.button.danger{border-color:var(--bad);background:var(--bad);color:#1a0710}
+.button.subtle{border-color:var(--line-bright);background:var(--surface-3);color:#e4edfa}
+.notice{display:flex;align-items:center;gap:11px;margin-bottom:15px;padding:13px 15px;border:1px solid #34516e;background:#112239;color:#c7d8ed;font-size:12px}
+.notice-mark{width:8px;height:8px;flex:0 0 8px;background:var(--accent);transform:rotate(45deg)}
+.notice.error,.notice.danger{border-color:#713b4c;background:#2c1b29;color:#ffc1cb}
+.table-wrap{overflow:auto;border:1px solid var(--line);background:#0d1523}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:11px}
+th,td{padding:12px 13px;border-bottom:1px solid #22314a;vertical-align:middle}
+th{position:sticky;top:0;background:#1a2940;color:#a8bbd5;font:9px "Fira Code",monospace;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+tbody tr{background:#101a2a}tbody tr:nth-child(even){background:#121e30}tbody tr:hover{background:#192a41}tbody tr:last-child td{border-bottom:0}
+td form{min-width:185px;display:grid;gap:7px}td .button{min-height:32px;padding:6px 10px}
+.empty-state{padding:28px!important;text-align:center;color:#8395af}.empty-state span{display:block;margin-bottom:5px;color:#526984;font:22px "Fira Code",monospace}
+code{padding:3px 6px;border:1px solid #2b3e5b;background:#101d30;color:#8fdcf8;font:10px "Fira Code",monospace}
 .muted,small{color:var(--muted)}
-.settings-json{max-height:650px;overflow:auto;padding:15px;border:1px solid #d8ddd4;background:#f1f3ed;color:#485a49;font:10px/1.65 "DM Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.app-footer{display:flex;justify-content:space-between;gap:12px;padding:23px 0 3px;color:#929b91;font:8px "DM Mono",monospace;letter-spacing:.08em}
-.app-footer b{color:#59675b}.app-footer i{margin:0 8px;color:#c2c8be;font-style:normal}
-.login-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:#e9eae4}
-.login-page main.login{width:min(100%,880px);min-height:530px;margin:0;padding:0;align-self:center;justify-self:center}
-.login{display:grid;grid-template-columns:.85fr 1.15fr;border:1px solid #d4d9d0;background:#f7f8f3;box-shadow:0 24px 80px #202a2417}
-.login-art{position:relative;min-height:530px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#1d2721;color:#f3f1e7}
-.login-grid{position:absolute;inset:0;background-image:linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px);background-size:35px 35px;mask-image:linear-gradient(135deg,#000,transparent 85%)}
-.login-emblem{position:relative;display:grid;place-items:center;width:190px;height:190px;border:1px solid #d0ad5b;color:#e4c77e;font:700 43px "Space Grotesk";letter-spacing:-.1em}
-.login-emblem:before,.login-emblem:after{content:"";position:absolute;inset:12px;border:1px solid #d0ad5b55;transform:rotate(45deg)}
-.login-emblem:after{inset:-17px;border-color:#d0ad5b33}
-.login-emblem span{margin-left:7px}
-.login-art-label{position:absolute;left:28px;bottom:28px;color:#d6d8cb;font:10px/1.6 "DM Mono",monospace;letter-spacing:.13em}
-.login-coordinate{position:absolute;right:24px;top:25px;color:#9aa595;font:8px "DM Mono",monospace;letter-spacing:.12em}
-.login-content{display:flex;flex-direction:column;justify-content:center;padding:48px clamp(28px,5vw,58px)}
-.login-content .brand{margin:0 0 42px;padding:0 0 19px;border-bottom:1px solid #dce0d8}
-.login-content .eyebrow{margin-bottom:13px}
-.login h1{margin:0 0 12px;font-size:35px;line-height:1.13}
-.login h1 span{color:var(--accent-deep)}
-.login p{margin:0 0 24px;color:#79847a;font-size:12px}
-.login form{display:grid;gap:17px;margin-bottom:17px}.login .button{width:100%}
-.login-footnote{color:#8b958b;font-size:9px}
-.page-loading .app-main{opacity:.76;transition:opacity .12s}
+.settings-json{max-height:650px;overflow:auto;padding:16px;border:1px solid var(--line);background:#0b1422;color:#b9d8ed;font:11px/1.7 "Fira Code",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.app-footer{display:flex;justify-content:space-between;gap:12px;padding:25px 0 4px;margin-top:22px;border-top:1px solid var(--line);color:#64758f;font:8px "Fira Code",monospace;letter-spacing:.08em}
+.app-footer b{color:var(--accent)}
+.login-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 20% 20%,#18304d 0,transparent 42%),#090d18}
+.login-shell{width:min(100%,1040px);min-height:610px;display:grid;grid-template-columns:1fr 1fr;border:1px solid #30415c;background:#101929;box-shadow:0 35px 100px #02061199}
+.login-visual{position:relative;min-height:610px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(145deg,#13233b,#0b1424)}
+.visual-grid{position:absolute;inset:0;background-image:linear-gradient(#8db6d014 1px,transparent 1px),linear-gradient(90deg,#8db6d014 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(135deg,#000,transparent 88%)}
+.visual-orbit{position:absolute;width:420px;height:420px;border:1px solid #52c7f526;border-radius:50%;transform:rotate(-25deg) scaleY(.55)}
+.orbit-one{width:470px;height:470px}.orbit-two{width:330px;height:330px;border-color:#a78bfa2e;transform:rotate(42deg) scaleY(.7)}
+.visual-brand{position:relative;display:grid;justify-items:center;gap:20px;color:#dceaff;font:700 12px/1.8 "Fira Code",monospace;letter-spacing:.16em;text-align:center}
+.brand-symbol.large{width:112px;height:112px;font-size:36px;box-shadow:10px 10px 0 #52c7f51a}
+.visual-bottom{position:absolute;left:28px;right:28px;bottom:25px;display:flex;justify-content:space-between;gap:12px;color:#8296b2;font:8px "Fira Code",monospace;letter-spacing:.1em}
+.visual-bottom strong{color:#b6c8df;font-weight:500}.visual-bottom i{color:var(--accent);font-style:normal}
+.login-content{display:flex;flex-direction:column;justify-content:center;padding:clamp(30px,5vw,62px)}
+.login-kicker{display:flex;align-items:center;gap:9px;color:var(--accent);font:9px "Fira Code",monospace;letter-spacing:.11em}
+.login-kicker span{width:7px;height:7px;background:var(--accent);transform:rotate(45deg)}
+.login-content h1{margin:23px 0 14px;font-size:clamp(32px,4vw,44px);line-height:1.1;letter-spacing:-.055em}
+.login-content h1 em{color:var(--accent);font-style:normal}
+.login-content>p{margin:0 0 30px;color:var(--muted);font-size:13px}
+.login-content form{display:grid;gap:18px}
+.login-content .button{width:100%;min-height:47px}
+.login-security{display:flex;align-items:center;gap:12px;margin-top:28px;padding-top:18px;border-top:1px solid var(--line);color:#8294ad;font-size:10px}
+.security-icon{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line-bright);color:var(--accent);font-size:17px}
+.login-security b{color:#b7c8de;font-weight:500}
+.page-loading .app-main{opacity:.72;transition:opacity .12s}
 .page-loading .app-main:before{content:"";position:absolute;z-index:5;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:loading 1s linear infinite}
 @keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-@media(max-width:1250px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:900px){
- .sidebar{position:sticky;top:0;width:auto;max-height:none;padding:10px 13px 8px;border-right:0;border-bottom:1px solid #3b463d;background:rgba(26,33,29,.98);backdrop-filter:blur(14px)}
- .brand{height:34px;margin:0 0 8px;padding:0 2px}.brand-mark{width:29px;height:29px;flex-basis:29px}.brand-copy strong{font-size:11px}.brand-copy small{font-size:7px}
- .workspace-card,.nav-caption,.sidebar-bottom{display:none}.sidebar nav{display:flex;gap:5px;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin}
- .nav-group{display:flex;gap:4px;flex:0 0 auto}.nav-label{display:none}.nav-link{min-height:32px;padding:6px 8px;font-size:9px;white-space:nowrap}
- .nav-index{width:auto;font-size:8px}.nav-arrow{display:none}
- .app-main{margin:0;padding:0 17px 20px}.topbar{height:44px}.page-heading{padding:22px 0 18px;margin-bottom:16px}
- .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-body{padding:14px}
-}
-@media(max-width:560px){
- .topbar-date,.topbar-divider,.topbar-clock{display:none}.topbar-right{gap:0}.live-indicator{font-size:8px}
- .breadcrumbs{font-size:7px}.page-heading{align-items:flex-start}.heading-meta{gap:5px}.page-status{padding:6px 8px;font-size:8px}.heading-date{display:none}
- .page-subtitle{font-size:10px}.stats{gap:8px}.stat{min-height:92px;padding:12px}.stat strong{font-size:25px}.stat small{font-size:8px}
- .panel-heading{gap:8px;padding:12px}.panel-kicker{font-size:7px}.panel h2{font-size:11px}.panel-body{padding:11px}
- .form-grid,.actions{grid-template-columns:1fr}.app-footer{font-size:6px}.app-footer span:last-child{display:none}
- table{font-size:9px}th,td{padding:8px 9px}.login-page{padding:12px}.login{grid-template-columns:1fr}
- .login-art{min-height:150px}.login-emblem{width:72px;height:72px;font-size:20px}.login-emblem:before{inset:6px}.login-emblem:after{inset:-8px}
- .login-art-label{left:16px;bottom:13px;font-size:8px}.login-coordinate{top:13px;right:15px}
- .login-content{padding:25px 22px}.login-content .brand{margin-bottom:25px}.login h1{font-size:29px}
-}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(max-width:1050px){.masthead-center{display:none}.nav-inner{gap:15px}.nav-label{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.masthead{height:auto;min-height:68px;padding:12px 16px;flex-wrap:wrap}.brand{min-width:0}.masthead-user{gap:8px}.user-date,.user-id{display:none}.nav-inner{padding:0 12px;gap:10px}.nav-cluster{padding:8px 0}.nav-link{padding:7px 8px;font-size:10px}.app-main{width:calc(100% - 28px);padding-top:25px}.page-heading{align-items:flex-start}.page-reference{display:none}.page-heading h1{font-size:34px}.stats{gap:9px}.stat{min-height:105px;padding:13px}.stat strong{font-size:27px}.panel-body{padding:13px}.app-footer{flex-direction:column;line-height:1.8}.login-shell{grid-template-columns:1fr;max-width:500px}.login-visual{min-height:210px}.visual-brand{gap:8px;font-size:9px}.brand-symbol.large{width:65px;height:65px;font-size:24px}.visual-bottom{bottom:12px;left:15px;right:15px;font-size:7px}.login-content{padding:30px 24px}.login-content h1{font-size:34px}}
+@media(max-width:420px){.stats{grid-template-columns:1fr 1fr}.stat small{font-size:8px}.stat strong{font-size:24px}.nav-code{display:none}.nav-link{font-size:9px}.masthead-user .user-state{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
