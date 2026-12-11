@@ -619,7 +619,7 @@ app.post('/raid/settings',requireSession,async(req,res)=>{
 });
 
 function berlinLocalToIso(value) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(value)) throw new Error('Bitte ein gültiges Datum mit Uhrzeit angeben.');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Bitte ein gültiges Datum mit Uhrzeit angeben.');
   const [datePart,timePart]=value.split('T'),[year,month,day]=datePart.split('-').map(Number),[hour,minute]=timePart.split(':').map(Number);
   const target=Date.UTC(year,month-1,day,hour,minute);
   let guess=target;
@@ -687,7 +687,7 @@ app.post('/embeds/send',requireSession,async(req,res)=>{
   if(mode==='recurring'){
     const raw=String(req.body.interval_minutes||'60');
     intervalMinutes=Number(raw);
-    if(!/^\\d{1,6}$/.test(raw)||!Number.isInteger(intervalMinutes)||intervalMinutes<1||intervalMinutes>525600)return res.status(400).send('Der Wiederholungsabstand muss zwischen 1 und 525600 Minuten liegen.');
+    if(!/^\d{1,6}$/.test(raw)||!Number.isInteger(intervalMinutes)||intervalMinutes<1||intervalMinutes>525600)return res.status(400).send('Der Wiederholungsabstand muss zwischen 1 und 525600 Minuten liegen.');
   }
   await db('bww_scheduled_embeds',{method:'POST',body:JSON.stringify({guild_id:req.dashboardSession.guild_id,channel_id:channelId,payload:embed,schedule_type:mode,interval_minutes:intervalMinutes,next_run_at:nextRun,status:'active',created_by:req.dashboardSession.user_id})});
   res.redirect('/embeds');
@@ -733,8 +733,8 @@ app.post('/dm/close',requireSession,async(req,res)=>{
 });
 app.post('/dm/send',requireSession,async(req,res)=>{
   const userId=String(req.body.user_id||'').trim(),content=String(req.body.content||'').trim().slice(0,1800),rawLimit=String(req.body.max_replies??'5').trim(),maxReplies=Number(rawLimit);
-  if(!/^\\d{15,22}$/.test(userId)||!content)return res.status(400).send('Bitte ein Discord-Mitglied auswählen und eine Nachricht eingeben.');
-  if(!/^\\d{1,4}$/.test(rawLimit)||!Number.isInteger(maxReplies)||maxReplies<0||maxReplies>1000)return res.status(400).send('Das Antwortlimit muss zwischen 0 und 1000 liegen.');
+  if(!/^\d{15,22}$/.test(userId)||!content)return res.status(400).send('Bitte ein Discord-Mitglied auswählen und eine Nachricht eingeben.');
+  if(!/^\d{1,4}$/.test(rawLimit)||!Number.isInteger(maxReplies)||maxReplies<0||maxReplies>1000)return res.status(400).send('Das Antwortlimit muss zwischen 0 und 1000 liegen.');
   let members;
   try { members=await getDiscordGuildMembers(req.dashboardSession); } catch(error) { return res.status(503).send('Discord-Mitglieder konnten nicht überprüft werden: '+escapeHtml(error.message)); }
   if(!members.some(member=>member.id===userId))return res.status(400).send('Das ausgewählte Mitglied gehört nicht zu diesem Discord-Server.');
