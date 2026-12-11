@@ -774,7 +774,12 @@ app.post('/giveaways/create',requireSession,async(req,res)=>{
   const requiredRoleId=String(req.body.required_role_id||'').trim();
   const bonusRoleId=String(req.body.bonus_role_id||'').trim();
   const bonusEntries=Number(req.body.bonus_entries||0);
-  if(!/^\\d{15,22}$/.test(channelId)||!prize||!Number.isInteger(durationMinutes)||durationMinutes<1||durationMinutes>525600||!Number.isInteger(winnerCount)||winnerCount<1||winnerCount>100||!Number.isInteger(bonusEntries)||bonusEntries<0||bonusEntries>20||((bonusEntries>0)&&!bonusRoleId)) return res.status(400).send('Bitte prüfe Kanal, Preis, Dauer, Gewinnerzahl und Bonusrolle.');
+  if(!SNOWFLAKE.test(channelId)) return res.status(400).send('Bitte einen gültigen Discord-Textkanal auswählen.');
+  if(!prize) return res.status(400).send('Bitte einen Gewinn / Preis eingeben.');
+  if(!Number.isInteger(durationMinutes)||durationMinutes<1||durationMinutes>525600) return res.status(400).send('Die Dauer muss zwischen 1 und 525600 Minuten liegen.');
+  if(!Number.isInteger(winnerCount)||winnerCount<1||winnerCount>100) return res.status(400).send('Die Gewinnerzahl muss zwischen 1 und 100 liegen.');
+  if(!Number.isInteger(bonusEntries)||bonusEntries<0||bonusEntries>20) return res.status(400).send('Zusätzliche Lose müssen zwischen 0 und 20 liegen.');
+  if(bonusEntries>0&&!SNOWFLAKE.test(bonusRoleId)) return res.status(400).send('Bitte eine gültige Bonusrolle auswählen, wenn zusätzliche Lose vergeben werden sollen.');
   let resources;
   try { resources=await getDiscordGuildResources(req.dashboardSession); }
   catch(error) { return res.status(503).send('Discord-Kanäle und Rollen konnten nicht überprüft werden: '+escapeHtml(error.message)); }
