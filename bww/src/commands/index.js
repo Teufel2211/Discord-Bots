@@ -114,15 +114,9 @@ const commands = [
     { name: 'botkanal', description: 'Kanal für Bot-Status, Fehler und Systemereignisse', type: 7, required: true, channel_types: [0] },
     { name: 'commandkanal', description: 'Kanal für alle Slash-Commands und Feature-Updates', type: 7, required: true, channel_types: [0] }
   ]},
-  { name: 'rover-lookup', description: 'Sucht die mit RoVer verknüpfte Roblox-Identität eines Mitglieds.', options: [
-    { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Verknüpfung geprüft wird', type: 6, required: true }
-  ]},
-  { name: 'rover-roblox-lookup', description: 'Findet Discord-Mitglieder zu einer Roblox-ID über RoVer.', options: [
-    { name: 'roblox_id', description: 'Numerische Roblox-Benutzer-ID', type: 3, required: true }
-  ]},
-  { name: 'rover-sync', description: 'Lässt RoVer Rollen und Nickname eines Mitglieds erneut synchronisieren.', options: [
-    { name: 'user', description: 'Discord-Mitglied, dessen RoVer-Daten synchronisiert werden', type: 6, required: true }
-  ]},
+  { name: 'rover-freigabe', description: 'Bittet RoVer um deine Einwilligung zur Nutzung deiner Roblox-Verknüpfung.' },
+  { name: 'rover-lookup', description: 'Zeigt deine eigene, bei RoVer freigegebene Roblox-Verknüpfung.' },
+  { name: 'rover-sync', description: 'Synchronisiert deine eigenen RoVer-Rollen und deinen Nickname erneut.' },
   { name: 'welcome-bild', description: 'Setzt das Bild am Ende der festen Willkommensnachricht.', options: [
     { name: 'bild', description: 'Großes Bild ganz unten in der Willkommensnachricht', type: 11, required: true },
     { name: 'speicherkanal', description: 'Privater Kanal zum dauerhaften Speichern der Bilder', type: 7, required: true, channel_types: [0] },
