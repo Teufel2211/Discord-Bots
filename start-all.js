@@ -18,7 +18,7 @@ const bots = [
 
 // The legacy VC worker was removed. Keep this explicit log marker so hosts
 // running an older tracked supervisor receive a detectable start-all.js update.
-console.log('[START-ALL] VC-Bot deaktiviert; gestartet werden nur BWW, TTV und SC.');
+console.log('[START-ALL] VC-Bot deaktiviert; gestartet werden BWW, TTV, SC und das BWW-Dashboard.');
 
 const children = new Map();
 const restarting = new Set();
@@ -71,6 +71,7 @@ function installDependencies() {
 
 function startBot(name, entry) {
   if (shuttingDown) return;
+  const workerConfig = bots.find(bot => bot.name === name);
   const existing = children.get(name);
   if (existing && existing.exitCode === null) return;
   clearScheduledRestart(name);
@@ -81,7 +82,7 @@ function startBot(name, entry) {
     env: {
       ...process.env,
       BOT_ABBR: name,
-      ...(Number.isInteger(config.port) ? { PORT: String(config.port) } : {}),
+      ...(Number.isInteger(workerConfig?.port) ? { PORT: String(workerConfig.port) } : {}),
       // Keep per-process worker threads low on hosts with strict PID/thread quotas.
       UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || '2'
     },
