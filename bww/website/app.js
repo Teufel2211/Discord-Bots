@@ -253,7 +253,7 @@ function renderSettingsControls(value, resources, path = []) {
       const options = resources.roles.map(role =>
         '<option value="' + escapeHtml(role.id) + '" ' + (selected.has(String(role.id)) ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
       ).join('');
-      return '<label class="field"><span>' + escapeHtml(path.join(' · ')) + ' — Rollen (Mehrfachauswahl)</span><select name="' + settingsPathName(path) + '" multiple size="6" style="min-height:140px">' + options + '</select></label>';
+      return '<label class="field"><span>' + escapeHtml(path.join(' · ')) + ' — Rollen (Mehrfachauswahl)</span><input type="hidden" name="' + settingsPathName(path) + '" value=""><select name="' + settingsPathName(path) + '" multiple size="6" style="min-height:140px">' + options + '</select></label>';
     }
     return value.map((item, index) => renderSettingsControls(item, resources, [...path, index])).join('');
   }
@@ -638,15 +638,22 @@ app.post('/einstellungen/save',requireSession,async(req,res)=>{
       const values=Array.isArray(raw)?raw:[raw];
       if(isChannel) {
         const value=String(raw||'');
-        if(value&&!channelIds.has(value)) throw new Error('Der ausgewählte Kanal gehört nicht zu diesem Server.');
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        if(value&&value!==String(previous||'')&&!channelIds.has(value)) throw new Error('Der ausgewählte Kanal gehört nicht zu diesem Server.');
         setNestedSetting(settings,path,value);
       } else if(isRole) {
         const value=String(raw||'');
-        if(value&&!roleIds.has(value)) throw new Error('Die ausgewählte Rolle gehört nicht zu diesem Server.');
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        if(value&&value!==String(previous||'')&&!roleIds.has(value)) throw new Error('Die ausgewählte Rolle gehört nicht zu diesem Server.');
         setNestedSetting(settings,path,value);
       } else {
         const selected=[...new Set(values.map(String).filter(Boolean))];
-        if(selected.some(id=>!roleIds.has(id))) throw new Error('Eine ausgewählte Rolle gehört nicht zu diesem Server.');
+        let previous=settings;
+        for(const segment of path) previous=previous?.[segment];
+        const allowedRoles=new Set([...roleIds,...(Array.isArray(previous)?previous.map(String):[])]);
+        if(selected.some(id=>!allowedRoles.has(id))) throw new Error('Eine ausgewählte Rolle gehört nicht zu diesem Server.');
         setNestedSetting(settings,path,selected);
       }
     }
