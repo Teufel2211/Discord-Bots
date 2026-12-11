@@ -12,7 +12,8 @@ const ROOT = __dirname;
 const bots = [
   { name: 'BWW', entry: 'bww/src/index.js' },
   { name: 'TTV', entry: 'twitch-chatbot/src/index.js' },
-  { name: 'SC', entry: 'servercore/start.js' }
+  { name: 'SC', entry: 'servercore/start.js' },
+  { name: 'BWW-DASHBOARD', entry: 'bww/website/app.js', port: 20360 }
 ];
 
 // The legacy VC worker was removed. Keep this explicit log marker so hosts
@@ -62,8 +63,10 @@ function run(command, args, label) {
 
 function installDependencies() {
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  console.log('[START-ALL] Installiere geänderte Abhängigkeiten …');
+  console.log('[START-ALL] Installiere geänderte Root-Abhängigkeiten …');
   run(npm, ['install', '--omit=dev', '--no-audit', '--no-fund'], 'npm install');
+  console.log('[START-ALL] Installiere BWW-Dashboard-Abhängigkeiten …');
+  run(npm, ['install', '--prefix', path.join(ROOT, 'bww', 'website'), '--omit=dev', '--no-audit', '--no-fund'], 'BWW-Dashboard npm install');
 }
 
 function startBot(name, entry) {
@@ -78,6 +81,7 @@ function startBot(name, entry) {
     env: {
       ...process.env,
       BOT_ABBR: name,
+      ...(Number.isInteger(config.port) ? { PORT: String(config.port) } : {}),
       // Keep per-process worker threads low on hosts with strict PID/thread quotas.
       UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || '2'
     },
@@ -176,7 +180,7 @@ try {
   process.exit(1);
 }
 
-console.log('[START-ALL] Starte alle Bots gestaffelt: ' + bots.map(bot => bot.name).join(', '));
+console.log('[START-ALL] Starte Bots und BWW-Dashboard (Port 20360) gestaffelt: ' + bots.map(bot => bot.name).join(', '));
 bots.forEach((bot, index) => {
   const timer = setTimeout(() => {
     startupTimers.delete(timer);
