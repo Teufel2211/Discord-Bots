@@ -89,7 +89,7 @@ async function createServerBackup(guild, settings, options = {}) {
     .sort((a, b) => a.position - b.position)) {
     roles.push({
       id: role.id, name: role.name, color: role.color, hoist: role.hoist,
-      mentionable: role.mentionable, permissions: role.permissions.bitfield.toString(),
+      mentionable: role.mentionable, permissions: permissionValue(role.permissions?.bitfield ?? role.permissions),
       position: role.position, unicodeEmoji: role.unicodeEmoji || null,
       icon: await assetSnapshot(role.iconURL({ size: 256 }))
     });
