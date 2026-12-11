@@ -17,7 +17,19 @@ async function sendLog(client, guildId, channelId, embed) {
     if (!channel) return false;
     const permissions = channel.permissionsFor(client.user);
     if (permissions && !permissions.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return false;
-    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    const sent = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    // Nur Nachrichten im konfigurierten Bot-Logkanal dauerhaft sichern.
+    try {
+      const settings = await getGuildSettings(guildId);
+      if (settings?.logs?.botChannelId === channelId) {
+        const saved = Array.isArray(settings.logs.recentBotMessages) ? settings.logs.recentBotMessages : [];
+        saved.push({ messageId: sent.id, channelId, embed: embed.toJSON(), savedAt: new Date().toISOString() });
+        settings.logs.recentBotMessages = saved.slice(-100);
+        await saveGuildSettings(guildId, settings, client.user?.id || null);
+      }
+    } catch (backupError) {
+      console.warn('[BWW Audit] Log-Backup konnte nicht gespeichert werden:', backupError?.message || backupError);
+    }
     return true;
   } catch (error) {
     console.warn('[BWW Audit] Log konnte nicht gesendet werden:', error?.message || error);
@@ -175,4 +187,71 @@ async function publishCommandCatalogForAll(client, commands) {
   }
 }
 
-module.exports = { logBotEvent, logCommand, publishCommandCatalog, publishCommandCatalogForAll };
+
+async function restoreDeletedBotLogMessage(client, message) {
+  const guildId = message?.guildId || message?.guild?.id;
+  if (!guildId || !message?.id) return false;
+  const settings = await getGuildSettings(guildId).catch(() => null);
+  const records = Array.isArray(settings?.logs?.recentBotMessages) ? settings.logs.recentBotMessages : [];
+  const record = records.find((item) => item?.messageId === message.id);
+  if (!record || record.channelId !== settings?.logs?.botChannelId) return false;
+
+  const channel = await fetchLogChannel(client, record.channelId);
+  if (!channel) return false;
+  const permissions = channel.permissionsFor(client.user);
+  if (permissions && !permissions.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return false;
+
+  const restored = await channel.send({
+    embeds: record.embed ? [record.embed] : [],
+    allowedMentions: { parse: [] }
+  });
+  record.messageId = restored.id;
+  record.restoredAt = new Date().toISOString();
+  await saveGuildSettings(guildId, settings, client.user?.id || null);
+  console.log('[BWW Audit] Gelöschte Bot-Log-Nachricht wiederhergestellt:', restored.id);
+  return true;
+}
+
+async function restoreDeletedBotLogChannel(client, deletedChannel) {
+  const guild = deletedChannel?.guild;
+  if (!guild?.id || !deletedChannel?.id) return false;
+  const settings = await getGuildSettings(guild.id).catch(() => null);
+  if (settings?.logs?.botChannelId !== deletedChannel.id) return false;
+
+  const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+  if (!me?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
+    console.warn('[BWW Audit] Bot-Logs-Kanal gelöscht, aber ManageChannels fehlt.');
+    return false;
+  }
+
+  const parent = deletedChannel.parentId && guild.channels.cache.has(deletedChannel.parentId)
+    ? deletedChannel.parentId : undefined;
+  const permissionOverwrites = deletedChannel.permissionOverwrites?.cache
+    ? [...deletedChannel.permissionOverwrites.cache.values()].map((overwrite) => ({
+        id: overwrite.id,
+        type: overwrite.type,
+        allow: overwrite.allow.bitfield.toString(),
+        deny: overwrite.deny.bitfield.toString()
+      }))
+    : undefined;
+
+  const recreated = await guild.channels.create({
+    name: deletedChannel.name || 'Bot-Logs',
+    type: deletedChannel.type,
+    topic: deletedChannel.topic || undefined,
+    nsfw: Boolean(deletedChannel.nsfw),
+    rateLimitPerUser: deletedChannel.rateLimitPerUser || 0,
+    parent,
+    permissionOverwrites,
+    reason: 'Automatische Wiederherstellung des konfigurierten BWW Bot-Logs-Kanals'
+  });
+
+  settings.logs.botChannelId = recreated.id;
+  await saveGuildSettings(guild.id, settings, client.user?.id || null);
+  console.warn('[BWW Audit] Bot-Logs-Kanal wurde wiederhergestellt:', recreated.id);
+  await logBotEvent(client, guild.id, 'Bot-Logs-Kanal wiederhergestellt',
+    'Der konfigurierte Bot-Logs-Kanal wurde gelöscht und automatisch neu erstellt. Neuer Kanal: <#' + recreated.id + '>.', 'warning');
+  return true;
+}
+
+module.exports = { logBotEvent, logCommand, publishCommandCatalog, publishCommandCatalogForAll, restoreDeletedBotLogMessage, restoreDeletedBotLogChannel };

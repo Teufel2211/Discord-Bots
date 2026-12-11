@@ -103,7 +103,7 @@ function startDashboardActionsFallback(client) {
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages,
     ...(process.env.BWW_MESSAGE_CONTENT_INTENT === 'true' ? [GatewayIntentBits.MessageContent] : [])],
-  partials: [Partials.GuildMember, Partials.Channel],
+  partials: [Partials.GuildMember, Partials.Channel, Partials.Message],
 });
 
 console.log('[BWW] Discord-Client initialisiert.');
@@ -252,6 +252,17 @@ client.on(Events.MessageCreate, (message) => {
   } else if (!message.author.bot) {
     Promise.resolve(recordMessageActivity(message.guild.id, message.author.id)).catch((err) => console.error('[BWW Personalakte] Aktivität fehlgeschlagen:', err.message));
   }
+});
+
+client.on(Events.MessageDelete, (message) => {
+  Promise.resolve(require('./utils/auditLogs').restoreDeletedBotLogMessage(client, message))
+    .catch((err) => console.error('[BWW Audit] Gelöschter Bot-Log konnte nicht wiederhergestellt werden:', err.message));
+});
+
+client.on(Events.ChannelDelete, (channel) => {
+  if (!channel.guild) return;
+  Promise.resolve(require('./utils/auditLogs').restoreDeletedBotLogChannel(client, channel))
+    .catch((err) => console.error('[BWW Audit] Bot-Logs-Kanal konnte nicht wiederhergestellt werden:', err.message));
 });
 
 client.on(Events.InteractionCreate, (interaction) => {
