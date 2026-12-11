@@ -100,8 +100,8 @@ const commands = [
     { name: 'grund', description: 'Grund', type: 3, required: false }
   ]},
   { name: 'giverole', description: 'Gibt einem Mitglied oder allen Mitgliedern eine Rolle.', options: [
-    { name: 'user', description: 'Einzelnes Mitglied (bei Alle leer lassen)', type: 6, required: false },
     { name: 'rolle', description: 'Zu vergebende Rolle', type: 8, required: true },
+    { name: 'user', description: 'Einzelnes Mitglied (bei Alle leer lassen)', type: 6, required: false },
     { name: 'alle', description: 'Rolle an alle Servermitglieder vergeben', type: 5, required: false }
   ]},
   { name: 'giverole-alle', description: 'Gibt eine Rolle allen aktuellen Servermitgliedern.', options: [
