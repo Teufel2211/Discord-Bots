@@ -69,7 +69,7 @@
       document.title = parsed.title || document.title;
       syncNavigation(url);
       if (push) history.pushState({ url }, '', url);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (error) {
       if (error.message !== 'Session abgelaufen') {
         console.error('[BWW Dashboard] Navigation fehlgeschlagen:', error);
