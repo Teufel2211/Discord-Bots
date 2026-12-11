@@ -127,7 +127,7 @@ Der Bot benötigt in beiden Kanälen **Kanal ansehen**, **Nachrichten senden** u
 
 Alle RoVer-Abfragen werden durch eine Interaktion des jeweils abgefragten Benutzers ausgelöst. Deshalb beziehen sich die Befehle ausschließlich auf das eigene Discord-Konto des Aufrufenden:
 
-- `/rover-freigabe` – sendet über RoVer eine Einwilligungsanfrage per Direktnachricht. Der Nutzer erlaubt oder verweigert dort den Zugriff.
+- `/rover-freigabe` – sendet über RoVer eine Einwilligungsanfrage per Direktnachricht. Der Nutzer erlaubt oder verweigert dort den Zugriff. Bereits bei RoVer verifizierte Nutzer verwalten die separate Bot-Einwilligung über RoVer `/privacy` → „Datenschutz verwalten“.
 - `/rover-lookup` – zeigt die eigene Roblox-ID und den gecachten Roblox-Benutzernamen, sofern die Einwilligung vorliegt.
 - `/rover-sync` – lässt RoVer die eigenen Rollen und den eigenen Nickname erneut synchronisieren. Dafür ist der separate Zugriff auf die RoVer-Update-API erforderlich.
 
