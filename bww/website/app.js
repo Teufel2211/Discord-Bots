@@ -100,19 +100,49 @@ const discordNameCache = new Map();
 const discordChannelCache = new Map();
 const discordRoleCache = new Map();
 const discordMemberListCache = new Map();
+const discordGuildResourcesInFlight = new Map();
+const discordMemberListInFlight = new Map();
+let discordRateLimitUntil = 0;
 const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
 const DISCORD_API = 'https://discord.com/api/v10';
 const SNOWFLAKE = /^\d{15,22}$/;
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 async function discordApi(pathname) {
   const token = process.env.DISCORD_TOKEN || '';
   if (!token) throw new Error('DISCORD_TOKEN fehlt.');
-  const response = await fetch(DISCORD_API + pathname, {
-    headers: { Authorization: 'Bot ' + token },
-    signal: AbortSignal.timeout(6000)
-  });
-  if (!response.ok) throw new Error('Discord API HTTP ' + response.status);
-  return response.json();
+
+  // Discord kann pro Route oder global drosseln. Alle Dashboard-Anfragen
+  // respektieren deshalb dieselbe Sperrzeit und 429-Antworten werden wiederholt.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const remaining = discordRateLimitUntil - Date.now();
+    if (remaining > 0) await wait(remaining);
+
+    const response = await fetch(DISCORD_API + pathname, {
+      headers: { Authorization: 'Bot ' + token },
+      signal: AbortSignal.timeout(10000)
+    });
+
+    if (response.status === 429) {
+      let payload = {};
+      try { payload = await response.json(); } catch {}
+      const retryAfter = Math.max(1, Number(payload.retry_after || response.headers.get('retry-after') || 1));
+      const delay = Math.min(30000, Math.ceil(retryAfter * 1000) + 250);
+      discordRateLimitUntil = Math.max(discordRateLimitUntil, Date.now() + delay);
+      console.warn('[BWW Dashboard] Discord Rate Limit; erneuter Versuch in ' + delay + ' ms (' + pathname + ').');
+      if (attempt < 4) continue;
+      throw new Error('Discord API HTTP 429 (Rate Limit; bitte später erneut versuchen)');
+    }
+
+    if (!response.ok) {
+      const error = new Error('Discord API HTTP ' + response.status);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  }
+  throw new Error('Discord API Rate Limit konnte nicht aufgelöst werden.');
 }
 
 async function resolveDiscordUserNames(session, userIds = []) {
@@ -217,28 +247,46 @@ function collectSnowflakes(value, output = new Set()) {
 }
 
 async function getDiscordGuildResources(session) {
-  if (!SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) {
+  const guildId = String(session.guild_id || '');
+  if (!SNOWFLAKE.test(guildId) || !process.env.DISCORD_TOKEN) {
     return { channels: [], roles: [] };
   }
-  const [channels, roles] = await Promise.all([
-    discordApi('/guilds/' + session.guild_id + '/channels'),
-    discordApi('/guilds/' + session.guild_id + '/roles')
-  ]);
-  const textChannels = channels
-    .filter(channel => [0, 5].includes(Number(channel.type)))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
-  const selectableRoles = roles
-    .filter(role => String(role.id) !== String(session.guild_id))
-    .sort((a, b) => Number(b.position || 0) - Number(a.position || 0));
-  discordChannelCache.set(String(session.guild_id), {
-    names: new Map(channels.map(channel => [String(channel.id), String(channel.name || channel.id)])),
-    expiresAt: Date.now() + DISCORD_NAME_CACHE_MS
-  });
-  discordRoleCache.set(String(session.guild_id), {
-    names: new Map(roles.map(role => [String(role.id), String(role.name || role.id)])),
-    expiresAt: Date.now() + DISCORD_NAME_CACHE_MS
-  });
-  return { channels: textChannels, roles: selectableRoles };
+
+  const channelCache = discordChannelCache.get(guildId);
+  const roleCache = discordRoleCache.get(guildId);
+  if (channelCache?.expiresAt > Date.now() && roleCache?.expiresAt > Date.now()) {
+    return {
+      channels: [...channelCache.names].map(([id, name]) => ({ id, name, type: 0 })),
+      roles: [...roleCache.names].filter(([id]) => id !== guildId).map(([id, name]) => ({ id, name, position: 0 }))
+    };
+  }
+  if (discordGuildResourcesInFlight.has(guildId)) return discordGuildResourcesInFlight.get(guildId);
+
+  const request = (async () => {
+    const [channels, roles] = await Promise.all([
+      discordApi('/guilds/' + guildId + '/channels'),
+      discordApi('/guilds/' + guildId + '/roles')
+    ]);
+    const textChannels = channels
+      .filter(channel => [0, 5].includes(Number(channel.type)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+    const selectableRoles = roles
+      .filter(role => String(role.id) !== guildId)
+      .sort((a, b) => Number(b.position || 0) - Number(a.position || 0));
+    const expiresAt = Date.now() + DISCORD_NAME_CACHE_MS;
+    discordChannelCache.set(guildId, {
+      names: new Map(channels.map(channel => [String(channel.id), String(channel.name || channel.id)])),
+      expiresAt
+    });
+    discordRoleCache.set(guildId, {
+      names: new Map(roles.map(role => [String(role.id), String(role.name || role.id)])),
+      expiresAt
+    });
+    return { channels: textChannels, roles: selectableRoles };
+  })();
+  discordGuildResourcesInFlight.set(guildId, request);
+  try { return await request; }
+  finally { discordGuildResourcesInFlight.delete(guildId); }
 }
 
 async function getDiscordGuildMembers(session) {
@@ -247,7 +295,9 @@ async function getDiscordGuildMembers(session) {
   if (!process.env.DISCORD_TOKEN) throw new Error('DISCORD_TOKEN fehlt im Dashboard-Prozess.');
   const cached = discordMemberListCache.get(guildId);
   if (cached && cached.expiresAt > Date.now()) return cached.members;
+  if (discordMemberListInFlight.has(guildId)) return discordMemberListInFlight.get(guildId);
 
+  const request = (async () => {
   const members = [];
   let after = '';
   // Discord paginiert Mitglieder in Seiten von maximal 1.000; begrenze die
@@ -269,6 +319,10 @@ async function getDiscordGuildMembers(session) {
   })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   discordMemberListCache.set(guildId, { members: result, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
   return result;
+  })();
+  discordMemberListInFlight.set(guildId, request);
+  try { return await request; }
+  finally { discordMemberListInFlight.delete(guildId); }
 }
 
 function settingsPathName(path) {
@@ -585,8 +639,12 @@ app.get('/embeds',requireSession,async(req,res)=>{
     escapeHtml(item.last_error||'—'),
     item.status==='active'?form('/embeds/cancel',field('Plan-ID','id',item.id,'hidden')+button('Abbrechen','danger')):'—'
   ]);
-  const body=card('Embed erstellen und planen',form('/embeds/send',
-    select('Kanal','channel_id',[['','Kanal auswählen'], ...((await getDiscordGuildResources(req.dashboardSession)).channels.map(channel=>[channel.id,'#'+channel.name]))]) + field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Ping vor dem Embed (optional)','ping','','text',false)+field('Farbe (HEX)','color','#2F3136')+
+  let embedResources={channels:[],roles:[]};
+  let embedResourceError='';
+  try { embedResources=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { embedResourceError='Discord-Kanäle konnten nicht geladen werden: '+error.message; }
+  const body=card('Embed erstellen und planen',(embedResourceError?alertBox(embedResourceError,'error'):'')+form('/embeds/send',
+    select('Kanal','channel_id',[['','Kanal auswählen'], ...embedResources.channels.map(channel=>[channel.id,'#'+channel.name])]) + field('Titel','title')+textarea('Text','description','',true)+field('Bild-URL','image')+field('Ping vor dem Embed (optional)','ping','','text',false)+field('Farbe (HEX)','color','#2F3136')+
     select('Versandart','schedule_type',[['now','Sofort senden'],['once','Einmalig planen'],['recurring','Wiederkehrend senden']],'now')+
     field('Datum und Uhrzeit (Europe/Berlin)','scheduled_at','','datetime-local')+
     field('Wiederholung alle X Minuten','interval_minutes',60,'number')+
@@ -601,7 +659,9 @@ app.post('/embeds/send',requireSession,async(req,res)=>{
   const embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').trim().slice(0,4000),image:String(req.body.image||'').trim().slice(0,1000),color:String(req.body.color||'#2F3136').trim(),ping:String(req.body.ping||'').trim().slice(0,1900)};
   const mode=String(req.body.schedule_type||'now');
   if(!SNOWFLAKE.test(channelId)||!embed.description)return res.status(400).send('Bitte einen gültigen Kanal auswählen und einen Text eingeben.');
-  const availableChannels=await getDiscordGuildResources(req.dashboardSession);
+  let availableChannels;
+  try { availableChannels=await getDiscordGuildResources(req.dashboardSession); }
+  catch(error) { return res.status(503).send('Discord-Kanäle konnten nicht überprüft werden: '+escapeHtml(error.message)); }
   if(!availableChannels.channels.some(channel=>String(channel.id)===channelId))return res.status(400).send('Der ausgewählte Kanal gehört nicht zu diesem Server.');
   if(!/^#[0-9a-fA-F]{6}$/.test(embed.color))return res.status(400).send('Die Embed-Farbe muss ein HEX-Wert wie #2F3136 sein.');
   if(mode==='now'){
