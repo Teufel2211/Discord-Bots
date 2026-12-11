@@ -305,7 +305,7 @@ module.exports = async (interaction, client) => {
       }
       return interaction.editReply({ content: '📨 RoVer hat dir eine Direktnachricht zur Einwilligung gesendet. Öffne sie und erlaube BWW den Zugriff. Falls die Anfrage bereits offen war, wird keine zweite DM versendet.' });
     } catch (error) {
-      return interaction.editReply({ content: '❌ RoVer-Einwilligungsanfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+      return interaction.editReply({ content: '❌ RoVer-Einwilligungsanfrage fehlgeschlagen: ' + String(error.message || error).slice(0, 350) + ' Falls du bereits bei RoVer verifiziert bist, verwalte die Bot-Einwilligung über RoVer /privacy → Datenschutz verwalten.' });
     }
   }
   if (command === 'rover-sync') {
