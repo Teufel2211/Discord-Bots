@@ -178,8 +178,11 @@ async function captureExtendedGuildData(guild, onProgress = null) {
       exemptChannels: [...rule.exemptChannels.keys()]
     }));
   } catch (error) { warnings.push('AutoMod-Regeln konnten nicht gelesen werden: ' + error.message); }
+  let webhookChannelIndex = 0;
   for (const channel of guild.channels.cache.values()) {
     if (!channel.fetchWebhooks) continue;
+    webhookChannelIndex++;
+    try { await onProgress?.('Webhooks werden geprüft: #' + channel.name + ' (' + webhookChannelIndex + ') …'); } catch {}
     try {
       const hooks = await channel.fetchWebhooks();
       for (const hook of hooks.values()) {
@@ -187,8 +190,9 @@ async function captureExtendedGuildData(guild, onProgress = null) {
         const avatarUrl = hook.avatarURL({ extension: 'png', size: 256 });
         if (avatarUrl) {
           try {
-            const response = await fetch(avatarUrl);
-            if (response.ok) {
+            const response = await fetch(avatarUrl, { signal: AbortSignal.timeout(10_000) });
+            const declaredLength = Number(response.headers.get('content-length') || 0);
+            if (response.ok && (!declaredLength || declaredLength <= 512 * 1024)) {
               const bytes = Buffer.from(await response.arrayBuffer());
               if (bytes.length && bytes.length <= 512 * 1024) avatar = bytes.toString('base64');
             }
