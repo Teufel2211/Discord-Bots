@@ -97,33 +97,128 @@ function button(text, cls = '') { return '<button class="button ' + cls + '" typ
 function form(action, content, cls = '') { return '<form class="' + cls + '" method="post" action="' + action + '">' + content + '</form>'; }
 
 const discordNameCache = new Map();
+const discordChannelCache = new Map();
+const discordRoleCache = new Map();
 const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
+const DISCORD_API = 'https://discord.com/api/v10';
+const SNOWFLAKE = /^\d{15,22}$/;
+
+async function discordApi(pathname) {
+  const token = process.env.DISCORD_TOKEN || '';
+  if (!token) throw new Error('DISCORD_TOKEN fehlt.');
+  const response = await fetch(DISCORD_API + pathname, {
+    headers: { Authorization: 'Bot ' + token },
+    signal: AbortSignal.timeout(6000)
+  });
+  if (!response.ok) throw new Error('Discord API HTTP ' + response.status);
+  return response.json();
+}
+
+async function resolveDiscordUserNames(session, userIds = []) {
+  const ids = [...new Set(userIds.map(value => String(value || '')).filter(value => SNOWFLAKE.test(value)))];
+  const names = new Map(ids.map(id => [id, id]));
+  if (!ids.length || !SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) return names;
+
+  const missing = [];
+  for (const id of ids) {
+    const cached = discordNameCache.get(session.guild_id + ':' + id);
+    if (cached && cached.expiresAt > Date.now()) names.set(id, cached.name);
+    else missing.push(id);
+  }
+  if (!missing.length) return names;
+
+  try {
+    // One bulk request covers the newest 1,000 guild members; individual lookups
+    // are used only for IDs not included in that page.
+    const members = await discordApi('/guilds/' + session.guild_id + '/members?limit=1000');
+    for (const member of members) {
+      const id = String(member.user?.id || '');
+      if (!SNOWFLAKE.test(id)) continue;
+      const name = String(member.nick || member.user?.global_name || member.user?.username || id).slice(0, 80);
+      discordNameCache.set(session.guild_id + ':' + id, { name, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+      if (names.has(id)) names.set(id, name);
+    }
+  } catch (error) {
+    console.warn('[BWW Dashboard] Discord-Mitglieder konnten nicht gesammelt werden:', error.message);
+  }
+
+  const unresolved = missing.filter(id => names.get(id) === id && !discordNameCache.has(session.guild_id + ':' + id));
+  await Promise.all(unresolved.map(async id => {
+    try {
+      const member = await discordApi('/guilds/' + session.guild_id + '/members/' + id);
+      const name = String(member.nick || member.user?.global_name || member.user?.username || id).slice(0, 80);
+      discordNameCache.set(session.guild_id + ':' + id, { name, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+      names.set(id, name);
+    } catch { /* Keep the original ID as a safe fallback. */ }
+  }));
+  for (const id of ids) {
+    const cached = discordNameCache.get(session.guild_id + ':' + id);
+    if (cached && cached.expiresAt > Date.now()) names.set(id, cached.name);
+  }
+  if (discordNameCache.size > 5000) discordNameCache.clear();
+  return names;
+}
+
+async function resolveDiscordChannelNames(session, channelIds = []) {
+  const ids = [...new Set(channelIds.map(value => String(value || '')).filter(value => SNOWFLAKE.test(value)))];
+  const names = new Map(ids.map(id => [id, id]));
+  if (!ids.length || !SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) return names;
+  const cacheKey = String(session.guild_id);
+  let cached = discordChannelCache.get(cacheKey);
+  if (!cached || cached.expiresAt <= Date.now()) {
+    try {
+      const channels = await discordApi('/guilds/' + session.guild_id + '/channels');
+      cached = { names: new Map(channels.map(channel => [String(channel.id), String(channel.name || channel.id)])), expiresAt: Date.now() + DISCORD_NAME_CACHE_MS };
+      discordChannelCache.set(cacheKey, cached);
+    } catch (error) {
+      console.warn('[BWW Dashboard] Discord-Kanäle konnten nicht geladen werden:', error.message);
+      return names;
+    }
+  }
+  for (const id of ids) names.set(id, cached.names.get(id) || id);
+  return names;
+}
+
+async function resolveDiscordRoleNames(session, roleIds = []) {
+  const ids = [...new Set(roleIds.map(value => String(value || '')).filter(value => SNOWFLAKE.test(value)))];
+  const names = new Map(ids.map(id => [id, id]));
+  if (!ids.length || !SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) return names;
+  const cacheKey = String(session.guild_id);
+  let cached = discordRoleCache.get(cacheKey);
+  if (!cached || cached.expiresAt <= Date.now()) {
+    try {
+      const roles = await discordApi('/guilds/' + session.guild_id + '/roles');
+      cached = { names: new Map(roles.map(role => [String(role.id), String(role.name || role.id)])), expiresAt: Date.now() + DISCORD_NAME_CACHE_MS };
+      discordRoleCache.set(cacheKey, cached);
+    } catch (error) {
+      console.warn('[BWW Dashboard] Discord-Rollen konnten nicht geladen werden:', error.message);
+      return names;
+    }
+  }
+  for (const id of ids) names.set(id, cached.names.get(id) || id);
+  return names;
+}
 
 async function getDiscordDisplayName(session) {
   const fallback = String(session.user_id || 'Unbekannt');
-  const token = process.env.DISCORD_TOKEN || '';
-  if (!token || !/^\d{15,22}$/.test(String(session.guild_id || '')) || !/^\d{15,22}$/.test(fallback)) return fallback;
+  const names = await resolveDiscordUserNames(session, [fallback]);
+  return names.get(fallback) || fallback;
+}
 
-  const cacheKey = session.guild_id + ':' + fallback;
-  const cached = discordNameCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.name;
-  if (cached) discordNameCache.delete(cacheKey);
+function collectSnowflakes(value, output = new Set()) {
+  if (Array.isArray(value)) value.forEach(item => collectSnowflakes(item, output));
+  else if (value && typeof value === 'object') Object.values(value).forEach(item => collectSnowflakes(item, output));
+  else if (typeof value === 'string' && SNOWFLAKE.test(value)) output.add(value);
+  return [...output];
+}
 
-  try {
-    const response = await fetch('https://discord.com/api/v10/guilds/' + session.guild_id + '/members/' + fallback, {
-      headers: { Authorization: 'Bot ' + token },
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!response.ok) throw new Error('Discord API HTTP ' + response.status);
-    const member = await response.json();
-    const name = String(member.nick || member.user?.global_name || member.user?.username || fallback).slice(0, 80);
-    if (discordNameCache.size > 500) discordNameCache.clear();
-    discordNameCache.set(cacheKey, { name, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
-    return name;
-  } catch (error) {
-    console.warn('[BWW Dashboard] Discord-Anzeigename konnte nicht geladen werden:', error.message);
-    return fallback;
+function replaceSnowflakes(value, maps) {
+  if (Array.isArray(value)) return value.map(item => replaceSnowflakes(item, maps));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceSnowflakes(item, maps)]));
+  if (typeof value === 'string' && SNOWFLAKE.test(value)) {
+    for (const map of maps) if (map.has(value) && map.get(value) !== value) return map.get(value);
   }
+  return value;
 }
 
 async function loadSession(req) {
@@ -238,7 +333,8 @@ app.get('/personalakten', requireSession, async (req, res) => {
     db('bww_units?select=id,name&guild_id=eq.' + g + '&order=name.asc&limit=100', { headers: { Prefer: 'return=representation' } })
   ]);
   const options = [['','Keine Einheit'], ...units.map((u) => [u.id,u.name])];
-  const rowsHtml = rows.map((r) => ['<code>' + escapeHtml(r.user_id) + '</code>',escapeHtml(r.rank),escapeHtml(r.joined_at || '—'),escapeHtml(units.find((u) => u.id === r.unit_id)?.name || '—'),escapeHtml(r.last_activity_at ? new Date(r.last_activity_at).toLocaleDateString('de-DE') : '—')]);
+  const userNames = await resolveDiscordUserNames(req.dashboardSession, rows.map(r => r.user_id));
+  const rowsHtml = rows.map((r) => [escapeHtml(userNames.get(String(r.user_id)) || r.user_id),escapeHtml(r.rank),escapeHtml(r.joined_at || '—'),escapeHtml(units.find((u) => u.id === r.unit_id)?.name || '—'),escapeHtml(r.last_activity_at ? new Date(r.last_activity_at).toLocaleDateString('de-DE') : '—')]);
   const body = card('Personalakte anlegen / aktualisieren', form('/personalakten/save', field('Discord User-ID','user_id','', 'text',true) + field('Rang','rank','Rekrut','text',true) + field('Eintrittsdatum','joined_at','','date') + select('Einheit','unit_id',options) + button('Akte speichern'), 'form-grid')) + card('Verlaufseintrag hinzufügen', form('/personalakten/event', field('Discord User-ID','user_id','','text',true) + select('Eintragstyp','event_type',[['promotion','Beförderung'],['warning','Verwarnung'],['activity','Aktivität']]) + field('Neuer Rang / Grund / Aktivität','value','','text',true) + button('Eintrag speichern'),'form-grid')) + card('Soldatenakten', table(['Discord-ID','Rang','Eintritt','Einheit','Letzte Aktivität'], rowsHtml));
   res.send(page('Personalakten', body, req.dashboardSession));
 });
@@ -266,7 +362,9 @@ app.get('/einheiten', requireSession, async (req,res) => {
   const [units,settings]=await Promise.all([db('bww_units?select=id,name,unit_type,parent_id,responsibilities&guild_id=eq.'+g+'&order=unit_type.asc,name.asc&limit=100',{headers:{Prefer:'return=representation'}}),getSettings(g)]);
   const options=[['','Keine übergeordnete Einheit'],...units.map(u=>[u.id,u.name+' ('+u.unit_type+')'])];
   const roster=settings.unitRoster||{};
-  const rosterCard=card('Permanente öffentliche Einheitenliste','<p class="muted">' + (roster.channelId ? 'Die automatisch gepflegte Liste ist für alle Mitglieder in <code>#' + escapeHtml(roster.channelId) + '</code> veröffentlicht.' : 'Noch kein öffentlicher Listen-Kanal eingerichtet.') + '</p><p class="muted">Zum Einrichten oder Wechseln des Kanals im Discord <code>/einheit-kanal</code> verwenden. Die Liste zeigt Kommandeure, Stellvertretungen und Mitglieder und wird nach Änderungen automatisch aktualisiert.</p>');
+  const rosterChannels = await resolveDiscordChannelNames(req.dashboardSession, [roster.channelId]);
+  const rosterChannelName = rosterChannels.get(String(roster.channelId || '')) || roster.channelId;
+  const rosterCard=card('Permanente öffentliche Einheitenliste','<p class="muted">' + (roster.channelId ? 'Die automatisch gepflegte Liste ist für alle Mitglieder in <strong>#' + escapeHtml(rosterChannelName) + '</strong> veröffentlicht.' : 'Noch kein öffentlicher Listen-Kanal eingerichtet.') + '</p><p class="muted">Zum Einrichten oder Wechseln des Kanals im Discord <code>/einheit-kanal</code> verwenden. Die Liste zeigt Kommandeure, Stellvertretungen und Mitglieder und wird nach Änderungen automatisch aktualisiert.</p>');
   const body=rosterCard+card('Neue Einheit',form('/einheiten/create',select('Typ','unit_type',[['kompanie','Kompanie'],['zug','Zug'],['gruppe','Gruppe']]) + field('Name','name','','text',true) + select('Übergeordnete Einheit','parent_id',options) + field('Zuständigkeit','responsibilities') + button('Einheit erstellen'),'form-grid'))+card('Mitglied zuweisen',form('/einheiten/member',select('Einheit','unit_id',units.map(u=>[u.id,u.name]))+field('Discord User-ID','user_id','','text',true)+select('Position','position',[['mitglied','Mitglied'],['leiter','Kommandeur'],['stellvertreter','Stellvertretender Kommandeur']])+button('Mitglied zuweisen'),'form-grid'))+card('Einheitenstruktur',table(['Name','Typ','Übergeordnet','Zuständigkeit'],units.map(u=>[escapeHtml(u.name),escapeHtml(u.unit_type),escapeHtml(units.find(p=>p.id===u.parent_id)?.name||'—'),escapeHtml(u.responsibilities||'—')])));
   res.send(page('Einheiten',body,req.dashboardSession));
 });
@@ -298,7 +396,8 @@ app.post('/einheiten/member',requireSession,async(req,res)=>{
 app.get('/raid',requireSession,async(req,res)=>{
   const g=req.dashboardSession.guild_id,[settings,events,lockdowns]=await Promise.all([getSettings(g),db('bww_raid_events?select=event_type,user_id,details,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=50',{headers:{Prefer:'return=representation'}}),db('bww_raid_lockdowns?select=reason,created_at,restored_at&guild_id=eq.'+g+'&order=created_at.desc&limit=10',{headers:{Prefer:'return=representation'}})]);
   const raid=settings.raidProtection||{};
-  const body=card('Raid-Schutz Einstellungen',form('/raid/settings', '<label class="check"><input type="checkbox" name="enabled" value="true" '+(raid.enabled?'checked':'')+'> Automatische Join-Raid-Erkennung aktiv</label>'+field('Join-Schwelle','joinThreshold',raid.joinThreshold??6,'number',true)+field('Zeitfenster in Sekunden','windowSeconds',raid.windowSeconds??12,'number',true)+field('Mindest-Kontoalter in Tagen (0 = aus)','minAccountAgeDays',raid.minAccountAgeDays??0,'number',true)+button('Einstellungen speichern'))) + card('Raid-Ereignisse',table(['Zeit','Ereignis','Nutzer','Details'],events.map(e=>[escapeHtml(new Date(e.created_at).toLocaleString('de-DE')),escapeHtml(e.event_type),escapeHtml(e.user_id||'—'),escapeHtml(JSON.stringify(e.details||{}))])))+card('Lockdown-Verlauf',table(['Grund','Gestartet','Status'],lockdowns.map(l=>[escapeHtml(l.reason),escapeHtml(new Date(l.created_at).toLocaleString('de-DE')),l.restored_at?'Aufgehoben':'<strong>Aktiv</strong>'])));
+  const raidUsers = await resolveDiscordUserNames(req.dashboardSession, events.map(event => event.user_id));
+  const body=card('Raid-Schutz Einstellungen',form('/raid/settings', '<label class="check"><input type="checkbox" name="enabled" value="true" '+(raid.enabled?'checked':'')+'> Automatische Join-Raid-Erkennung aktiv</label>'+field('Join-Schwelle','joinThreshold',raid.joinThreshold??6,'number',true)+field('Zeitfenster in Sekunden','windowSeconds',raid.windowSeconds??12,'number',true)+field('Mindest-Kontoalter in Tagen (0 = aus)','minAccountAgeDays',raid.minAccountAgeDays??0,'number',true)+button('Einstellungen speichern'))) + card('Raid-Ereignisse',table(['Zeit','Ereignis','Nutzer','Details'],events.map(e=>[escapeHtml(new Date(e.created_at).toLocaleString('de-DE')),escapeHtml(e.event_type),escapeHtml(raidUsers.get(String(e.user_id || '')) || e.user_id || '—'),escapeHtml(JSON.stringify(e.details||{}))])))+ card('Lockdown-Verlauf',table(['Grund','Gestartet','Status'],lockdowns.map(l=>[escapeHtml(l.reason),escapeHtml(new Date(l.created_at).toLocaleString('de-DE')),l.restored_at?'Aufgehoben':'<strong>Aktiv</strong>'])));
   res.send(page('Raid Protection',body,req.dashboardSession));
 });
 app.post('/raid/settings',requireSession,async(req,res)=>{
@@ -329,10 +428,11 @@ app.get('/embeds',requireSession,async(req,res)=>{
     db('bww_embed_messages?select=id,message_id,payload,updated_at&guild_id=eq.'+g+'&order=updated_at.desc&limit=50',{headers:{Prefer:'return=representation'}}),
     db('bww_scheduled_embeds?select=id,channel_id,payload,schedule_type,interval_minutes,next_run_at,status,last_sent_at,last_error,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}})
   ]);
-  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),'<code>'+escapeHtml(r.message_id)+'</code>',escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))]);
+  const embedChannels = await resolveDiscordChannelNames(req.dashboardSession, scheduled.map(item => item.channel_id));
+  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),escapeHtml(r.payload?.title || 'Gespeichertes Embed'),escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))]);
   const scheduledRows=scheduled.map(item=>[
     escapeHtml(item.payload?.title||item.payload?.description?.slice(0,55)||'Ohne Titel'),
-    '<code>'+escapeHtml(item.channel_id)+'</code>',
+    escapeHtml(embedChannels.get(String(item.channel_id)) || item.channel_id),
     escapeHtml(item.schedule_type==='once'?'Einmalig':'Wiederkehrend ('+item.interval_minutes+' Min.)'),
     escapeHtml(item.next_run_at?new Date(item.next_run_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'}):'—'),
     escapeHtml(item.status==='sent'?'Gesendet':item.status==='cancelled'?'Abgebrochen':item.status==='active'?'Aktiv':item.status),
@@ -388,7 +488,8 @@ app.post('/embeds/edit',requireSession,async(req,res)=>{
 
 app.get('/dm',requireSession,async(req,res)=>{
   const threads=await db('bww_dm_threads?select=id,requester_id,recipient_id,status,last_message_at,created_at,reply_count,max_replies&guild_id=eq.'+req.dashboardSession.guild_id+'&status=eq.open&order=last_message_at.desc&limit=50',{headers:{Prefer:'return=representation'}});
-  const rows=threads.map(t=>[escapeHtml(t.requester_id),escapeHtml(t.recipient_id),escapeHtml((Number(t.reply_count)||0)+' / '+(Number(t.max_replies)===0?'∞':Number(t.max_replies)||5)),escapeHtml(t.last_message_at?new Date(t.last_message_at).toLocaleString('de-DE'):'—'),form('/dm/close',field('Dialog-ID','id',t.id,'hidden')+button('Dialog schließen','danger'))]);
+  const threadUsers = await resolveDiscordUserNames(req.dashboardSession, threads.flatMap(thread => [thread.requester_id, thread.recipient_id]));
+  const rows=threads.map(t=>[escapeHtml(threadUsers.get(String(t.requester_id)) || t.requester_id),escapeHtml(threadUsers.get(String(t.recipient_id)) || t.recipient_id),escapeHtml((Number(t.reply_count)||0)+' / '+(Number(t.max_replies)===0?'∞':Number(t.max_replies)||5)),escapeHtml(t.last_message_at?new Date(t.last_message_at).toLocaleString('de-DE'):'—'),form('/dm/close',field('Dialog-ID','id',t.id,'hidden')+button('Dialog schließen','danger'))]);
   const body=card('Nachricht über den Bot senden',form('/dm/send',field('Discord User-ID','user_id','','text',true)+textarea('Nachricht','content','',true)+field('Maximale Antworten des Nutzers (0 = unbegrenzt)','max_replies',5,'number',true)+button('DM-Dialog starten'),'form-grid')+'<p class="muted">Das Limit zählt nur Antworten des angeschriebenen Nutzers. Mitarbeiter können weiterhin unbegrenzt antworten. Bei erreichtem Limit wird der Dialog automatisch geschlossen.</p>')+card('Offene DM-Dialoge',table(['Mitarbeiter','Empfänger','Antworten','Letzte Nachricht','Aktion'],rows));
   res.send(page('DM-System',body,req.dashboardSession));
 });
@@ -406,12 +507,21 @@ app.post('/dm/send',requireSession,async(req,res)=>{
 });
 app.get('/giveaways',requireSession,async(req,res)=>{
   const rows=await db('bww_giveaways?select=id,prize,status,winner_count,end_at,current_winners,created_at&guild_id=eq.'+req.dashboardSession.guild_id+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}});
-  const body=card('Giveaway-Verwaltung',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner'],rows.map(g=>[escapeHtml(g.prize),escapeHtml(g.status),escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml(JSON.stringify(g.current_winners||[]))])));
+  const winnerIds = rows.flatMap(g => Array.isArray(g.current_winners) ? g.current_winners : []);
+  const winnerNames = await resolveDiscordUserNames(req.dashboardSession, winnerIds);
+  const body=card('Giveaway-Verwaltung',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner'],rows.map(g=>[escapeHtml(g.prize),escapeHtml(g.status),escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml((Array.isArray(g.current_winners) ? g.current_winners : []).map(id => winnerNames.get(String(id)) || id).join(', ') || '—')])));
   res.send(page('Giveaways',body,req.dashboardSession));
 });
 app.get('/einstellungen',requireSession,async(req,res)=>{
   const settings=await getSettings(req.dashboardSession.guild_id);
-  const body=card('Server-Einstellungen', '<p class="muted">Zentrale Konfiguration aus bww_guild_settings. Die sicherheitsrelevanten Bereiche werden in den jeweiligen Verwaltungsseiten geändert.</p><pre class="settings-json">'+escapeHtml(JSON.stringify(settings,null,2))+'</pre>');
+  const ids = collectSnowflakes(settings);
+  const [userNames, channelNames, roleNames] = await Promise.all([
+    resolveDiscordUserNames(req.dashboardSession, ids),
+    resolveDiscordChannelNames(req.dashboardSession, ids),
+    resolveDiscordRoleNames(req.dashboardSession, ids)
+  ]);
+  const readableSettings = replaceSnowflakes(settings, [userNames, channelNames, roleNames]);
+  const body=card('Server-Einstellungen', '<p class="muted">Zentrale Konfiguration aus bww_guild_settings. Discord-Benutzer-, Kanal- und Rollen-IDs werden soweit möglich als Namen dargestellt; die gespeicherten Werte bleiben unverändert.</p><pre class="settings-json">'+escapeHtml(JSON.stringify(readableSettings,null,2))+'</pre>');
   res.send(page('Einstellungen',body,req.dashboardSession));
 });
 
@@ -422,7 +532,11 @@ app.get('/protokoll',requireSession,async(req,res)=>{
     db('bww_personalakte_events?select=user_id,actor_id,event_type,new_value,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=50',{headers:{Prefer:'return=representation'}}),
     db('bww_raid_events?select=user_id,event_type,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=50',{headers:{Prefer:'return=representation'}})
   ]);
-  const rows=[...actions.map(a=>[new Date(a.created_at).toLocaleString('de-DE'),'Dashboard: '+a.action,a.status,a.error||'—']),...personnel.map(e=>[new Date(e.created_at).toLocaleString('de-DE'),'Personalakte: '+e.event_type,e.user_id,e.new_value||'—']),...raid.map(e=>[new Date(e.created_at).toLocaleString('de-DE'),'Raid: '+e.event_type,e.user_id||'—','—'])].sort((a,b)=>new Date(b[0].split('.').reverse().join('-'))-new Date(a[0].split('.').reverse().join('-'))).slice(0,100);
+  const logUsers = await resolveDiscordUserNames(req.dashboardSession, [
+    ...actions.map(a => a.created_by), ...personnel.flatMap(e => [e.user_id, e.actor_id]), ...raid.map(e => e.user_id)
+  ]);
+  const displayUser = id => logUsers.get(String(id || '')) || id || '—';
+  const rows=[...actions.map(a=>[new Date(a.created_at).toLocaleString('de-DE'),'Dashboard: '+a.action,a.status,a.error||displayUser(a.created_by)]),...personnel.map(e=>[new Date(e.created_at).toLocaleString('de-DE'),'Personalakte: '+e.event_type,displayUser(e.user_id),'Bearbeitet von: '+displayUser(e.actor_id)+' · '+(e.new_value||'—')]),...raid.map(e=>[new Date(e.created_at).toLocaleString('de-DE'),'Raid: '+e.event_type,displayUser(e.user_id),'—'])].sort((a,b)=>new Date(b[0].split('.').reverse().join('-'))-new Date(a[0].split('.').reverse().join('-'))).slice(0,100);
   res.send(page('Protokoll',card('Letzte Aktionen',table(['Zeit','Aktion','Status / Nutzer','Details'],rows.map(r=>r.map(escapeHtml)))),req.dashboardSession));
 });
 
