@@ -40,6 +40,9 @@ async function roverRequest(path, method = 'GET') {
     if (response.status === 401 || response.status === 403) {
       throw new RoverApiError('RoVer hat den API-Key oder den Zugriff abgelehnt (' + response.status + '). Prüfe API-Key, Serverzuordnung und Datenschutzfreigabe.');
     }
+    if (response.status === 402) {
+      throw new RoverApiError('RoVer Update-API nicht freigeschaltet (HTTP 402). Die Synchronisierung kann erst funktionieren, wenn RoVer den Zugriff für diesen Server oder Bot freigibt: https://rover.link/contact. Der API-Key kann diesen fehlenden API-Zugriff nicht ersetzen.', 402);
+    }
     if (response.status === 429) {
       throw new RoverApiError('RoVer hat das Rate-Limit erreicht. Bitte später erneut versuchen.', 429);
     }
