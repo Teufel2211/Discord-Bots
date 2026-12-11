@@ -104,7 +104,8 @@ const discordGuildResourcesInFlight = new Map();
 const discordGuildResourcesCache = new Map();
 const discordMemberListInFlight = new Map();
 let discordRateLimitUntil = 0;
-const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
+// Discord-Auswahldaten bleiben bis zum nächsten vollständigen Website-Reload im Prozesscache.
+const DISCORD_NAME_CACHE_MS = 24 * 60 * 60 * 1000;
 const DISCORD_API = 'https://discord.com/api/v10';
 const SNOWFLAKE = /^\d{15,22}$/;
 
@@ -405,6 +406,20 @@ function replaceSnowflakes(value, maps) {
   return value;
 }
 
+function resetDiscordGuildCache(guildId) {
+  const key = String(guildId || '');
+  if (!key) return;
+  discordChannelCache.delete(key);
+  discordRoleCache.delete(key);
+  discordGuildResourcesCache.delete(key);
+  discordGuildResourcesInFlight.delete(key);
+  discordMemberListCache.delete(key);
+  discordMemberListInFlight.delete(key);
+  for (const cacheKey of discordNameCache.keys()) {
+    if (cacheKey.startsWith(key + ':')) discordNameCache.delete(cacheKey);
+  }
+}
+
 async function loadSession(req) {
   const token = cookieValue(req, COOKIE);
   if (!token || token.length < 40) return null;
@@ -427,6 +442,11 @@ app.use(async (req, res, next) => {
   try {
     req.dashboardSession = await loadSession(req);
     if (!req.dashboardSession) return res.redirect('/login');
+    // SPA-Tabwechsel senden X-Requested-With: dashboard-nav und behalten den Cache.
+    // Ein echter Seitenaufruf/Reload lädt die Discord-Auswahldaten einmal frisch.
+    if (req.method === 'GET' && req.headers['x-requested-with'] !== 'dashboard-nav') {
+      resetDiscordGuildCache(req.dashboardSession.guild_id);
+    }
     req.dashboardSession.display_name = await getDiscordDisplayName(req.dashboardSession);
     next();
   } catch (error) {
