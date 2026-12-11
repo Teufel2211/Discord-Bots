@@ -24,7 +24,7 @@ const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || '';
 const COOKIE = 'bww_dashboard_session';
 const SESSION_DAYS = 7;
-const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh', 'giveaway_create']);
+const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh', 'giveaway_create', 'giveaway_end', 'giveaway_reroll', 'giveaway_delete']);
 const loginAttempts = new Map();
 
 function escapeHtml(value) {
@@ -820,7 +820,18 @@ app.get('/giveaways',requireSession,async(req,res)=>{
     '<div class="form-grid">' + select('Bonusrolle (optional)','bonus_role_id',bonusRoleOptions) + field('Zusätzliche Lose','bonus_entries','0','number') + '</div>' +
     button('Giveaway erstellen');
   const createForm = form('/giveaways/create',formContent,'form-grid');
-  const body=card('Neues Giveaway',createForm)+card('Aktive und vergangene Giveaways',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner'],rows.map(g=>[escapeHtml(g.prize),escapeHtml(g.status),escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml((Array.isArray(g.current_winners) ? g.current_winners : []).map(id => winnerNames.get(String(id)) || id).join(', ') || '—')])));
+  const rowsHtml = rows.map(g => {
+    const active = g.status === 'active';
+    const id = escapeHtml(g.id);
+    const actionForm = (path,label,cls,confirmText) => '<form method="post" action="'+path+'" onsubmit="return confirm(\''+confirmText+'\')"><input type="hidden" name="id" value="'+id+'"><button class="button '+cls+'" type="submit">'+label+' <span aria-hidden="true">↗</span></button></form>';
+    const controls = [
+      active ? actionForm('/giveaways/end','Beenden','secondary','Dieses Giveaway jetzt beenden und Gewinner ziehen?') : actionForm('/giveaways/reroll','Neu ziehen','secondary','Neue Gewinner für dieses Giveaway ziehen?'),
+      actionForm('/giveaways/delete','Löschen','danger','Dieses Giveaway und seine Discord-Nachricht endgültig löschen?')
+    ].join('');
+    const winners = (Array.isArray(g.current_winners) ? g.current_winners : []).map(id => winnerNames.get(String(id)) || id).join(', ') || '—';
+    return [escapeHtml(g.prize),active?'<strong>Aktiv</strong>':'Beendet',escapeHtml(g.winner_count),escapeHtml(g.end_at?new Date(g.end_at).toLocaleString('de-DE'):'—'),escapeHtml(winners),'<div class="actions">'+controls+'</div>'];
+  });
+  const body=card('Neues Giveaway',createForm)+card('Aktive und vergangene Giveaways',table(['Preis','Status','Gewinner','Ende','Aktuelle Gewinner','Aktionen'],rowsHtml));
   res.send(page('Giveaways',body,req.dashboardSession));
 });
 app.post('/giveaways/create',requireSession,async(req,res)=>{
@@ -847,6 +858,20 @@ app.post('/giveaways/create',requireSession,async(req,res)=>{
   await queueAction(req,'giveaway_create',{channel_id:channelId,prize,duration_ms:durationMinutes*60*1000,winner_count:winnerCount,conditions,required_role_id:requiredRoleId,bonus_role_id:bonusRoleId,bonus_entries:bonusEntries});
   res.redirect('/giveaways');
 });
+async function queueGiveawayControl(req,res,action,allowedStatus) {
+  const id=String(req.body.id||'').trim();
+  if(!id||id.length>120)return res.status(400).send('Ungültige Giveaway-ID.');
+  const rows=await db('bww_giveaways?select=id,status&guild_id=eq.'+req.dashboardSession.guild_id+'&id=eq.'+encodeURIComponent(id)+'&limit=1',{headers:{Prefer:'return=representation'}});
+  const giveaway=rows?.[0];
+  if(!giveaway)return res.status(404).send('Giveaway nicht gefunden.');
+  if(allowedStatus && giveaway.status!==allowedStatus)return res.status(409).send('Der Status des Giveaways hat sich geändert. Bitte lade die Seite neu.');
+  await queueAction(req,action,{id});
+  res.redirect('/giveaways');
+}
+app.post('/giveaways/end',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_end','active'));
+app.post('/giveaways/reroll',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_reroll','ended'));
+app.post('/giveaways/delete',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_delete',null));
+
 app.get('/einstellungen',requireSession,async(req,res)=>{
   const settings=await getSettings(req.dashboardSession.guild_id);
   let resources={channels:[],roles:[]};
