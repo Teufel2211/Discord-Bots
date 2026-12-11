@@ -125,6 +125,38 @@ async function rerollGiveaway(client, id, actorId = null) {
 }
 
 
+async function deleteGiveaway(client, id, actorId = null, guildId = null) {
+  const list = loadGiveaways();
+  const g = list.find(item => item.id === id);
+  if (!g || (guildId && String(g.guildId) !== String(guildId))) {
+    throw new Error('Giveaway nicht gefunden oder gehört zu einem anderen Server.');
+  }
+
+  const channel = client.channels.cache.get(g.channelId) || await client.channels.fetch(g.channelId).catch(() => null);
+  if (channel && g.messageId) {
+    const message = await channel.messages.fetch(g.messageId).catch(() => null);
+    if (message) {
+      try {
+        await message.delete();
+      } catch (error) {
+        if (Number(error.code) !== 10008 && Number(error.status) !== 404) throw error;
+      }
+    }
+  }
+
+  await recordGiveawayEvent(g, actorId, 'deleted', { prize: g.prize, wasActive: Boolean(g.active) });
+  saveGiveaways(list.filter(item => item.id !== id));
+
+  if (g.guildId) {
+    const encodedId = encodeURIComponent(id);
+    await supabaseRequest('bww_giveaway_entries?giveaway_id=eq.' + encodedId, { method: 'DELETE' });
+    await supabaseRequest('bww_giveaway_winners?giveaway_id=eq.' + encodedId, { method: 'DELETE' });
+    await supabaseRequest('bww_giveaway_audit_events?giveaway_id=eq.' + encodedId, { method: 'DELETE' });
+    await supabaseRequest('bww_giveaways?id=eq.' + encodedId + '&guild_id=eq.' + encodeURIComponent(g.guildId), { method: 'DELETE' });
+  }
+  return g;
+}
+
 async function syncGiveawayRecord(g) {
   if (!g.guildId) return;
   await supabaseRequest('bww_giveaways?on_conflict=id', {
@@ -184,4 +216,4 @@ function startGiveawayLoop(client) {
   }, 10000);
 }
 
-module.exports = { loadGiveaways, saveGiveaways, giveawayContainer, giveawayMessage, startGiveaway, drawWinners, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, startGiveawayLoop, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit, file };
+module.exports = { loadGiveaways, saveGiveaways, giveawayContainer, giveawayMessage, startGiveaway, drawWinners, finalizeGiveaway, rerollGiveaway, deleteGiveaway, updateGiveawayMessage, startGiveawayLoop, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit, file };
