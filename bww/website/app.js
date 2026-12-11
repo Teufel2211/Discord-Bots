@@ -157,12 +157,33 @@ async function resolveDiscordUserNames(session, userIds = []) {
   const names = new Map(ids.map(id => [id, id]));
   if (!ids.length || !SNOWFLAKE.test(String(session.guild_id || '')) || !process.env.DISCORD_TOKEN) return names;
 
-  const missing = [];
+  const guildId = String(session.guild_id);
   for (const id of ids) {
-    const cached = discordNameCache.get(session.guild_id + ':' + id);
+    const cached = discordNameCache.get(guildId + ':' + id);
     if (cached && cached.expiresAt > Date.now()) names.set(id, cached.name);
-    else missing.push(id);
   }
+
+  // Beim ersten vollständigen Laden wird die Mitgliederliste parallel vorab geladen.
+  // Namensauflösungen warten auf diese eine Anfrage, statt eine zweite API-Abfrage auszulösen.
+  const memberListRequest = discordMemberListInFlight.get(guildId);
+  if (memberListRequest) {
+    try {
+      const members = await memberListRequest;
+      for (const member of members) {
+        discordNameCache.set(guildId + ':' + member.id, { name: member.name, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+        if (names.has(member.id)) names.set(member.id, member.name);
+      }
+    } catch { /* Fallback auf die normale Namensauflösung. */ }
+  }
+
+  const missing = ids.filter(id => {
+    const cached = discordNameCache.get(guildId + ':' + id);
+    if (cached && cached.expiresAt > Date.now()) {
+      names.set(id, cached.name);
+      return false;
+    }
+    return true;
+  });
   if (!missing.length) return names;
 
   try {
@@ -329,7 +350,11 @@ async function getDiscordGuildMembers(session) {
     name: String(member.nick || member.user.global_name || member.user.username || member.user.id),
     username: String(member.user.username || '')
   })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  discordMemberListCache.set(guildId, { members: result, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+  const expiresAt = Date.now() + DISCORD_NAME_CACHE_MS;
+  for (const member of result) {
+    discordNameCache.set(guildId + ':' + member.id, { name: member.name, expiresAt });
+  }
+  discordMemberListCache.set(guildId, { members: result, expiresAt });
   return result;
   })();
   discordMemberListInFlight.set(guildId, request);
@@ -446,6 +471,19 @@ app.use(async (req, res, next) => {
     // Ein echter Seitenaufruf/Reload lädt die Discord-Auswahldaten einmal frisch.
     if (req.method === 'GET' && req.headers['x-requested-with'] !== 'dashboard-nav') {
       resetDiscordGuildCache(req.dashboardSession.guild_id);
+      // Kanäle, Rollen und Mitglieder genau einmal im Hintergrund laden.
+      // Tabwechsel verwenden diese Daten; ein vollständiger Reload startet sie neu.
+      const preloadSession = { guild_id: req.dashboardSession.guild_id };
+      Promise.allSettled([
+        getDiscordGuildResources(preloadSession),
+        getDiscordGuildMembers(preloadSession)
+      ]).then(results => {
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            console.warn('[BWW Dashboard] Discord-Auswahldaten konnten nicht vorab geladen werden:', result.reason?.message || result.reason);
+          }
+        }
+      });
     }
     req.dashboardSession.display_name = await getDiscordDisplayName(req.dashboardSession);
     next();
