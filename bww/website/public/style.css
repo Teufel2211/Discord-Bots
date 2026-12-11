@@ -25,7 +25,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 .user-state i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px #52c7f5}
 .user-date{padding-right:14px;border-right:1px solid var(--line);font:10px "Fira Code",monospace}
 .user-avatar{width:31px;height:31px;display:grid;place-items:center;border:1px solid var(--line-bright);background:var(--surface-2);color:var(--accent);font:11px "Fira Code",monospace}
-.user-id{max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dce6f6;font-size:11px}
+.user-name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dce6f6;font-size:11px}
 .masthead-user form{margin:0}
 .logout-button{width:34px;height:34px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:17px;cursor:pointer}
 .logout-button:hover{border-color:var(--accent);color:var(--accent);background:#52c7f510}
