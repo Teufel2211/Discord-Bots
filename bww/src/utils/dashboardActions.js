@@ -29,6 +29,22 @@ async function processAction(client, action) {
       await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: guild.id, channel_id: channel.id, message_id: message.id, payload, created_by: action.created_by }) });
       return;
     }
+    case 'embed_delete': {
+      const response = await supabaseRequest('bww_embed_messages?select=*&guild_id=eq.' + guild.id + '&id=eq.' + encodeURIComponent(p.id) + '&limit=1', { headers: { Prefer: 'return=representation' } });
+      const [record] = await response.json();
+      if (!record) throw new Error('Embed nicht gefunden.');
+      const channel = await guild.channels.fetch(record.channel_id);
+      try {
+        const message = await channel.messages.fetch(record.message_id);
+        await message.delete();
+      } catch (error) {
+        // Wenn die Discord-Nachricht bereits manuell gelöscht wurde, trotzdem
+        // den verwaisten Dashboard-Datensatz entfernen.
+        if (Number(error.code) !== 10008 && Number(error.status) !== 404) throw error;
+      }
+      await supabaseRequest('bww_embed_messages?id=eq.' + encodeURIComponent(record.id) + '&guild_id=eq.' + guild.id, { method: 'DELETE' });
+      return;
+    }
     case 'embed_edit': {
       const response = await supabaseRequest('bww_embed_messages?select=*&guild_id=eq.' + guild.id + '&id=eq.' + p.id + '&limit=1', { headers: { Prefer: 'return=representation' } });
       const [record] = await response.json();

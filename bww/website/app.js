@@ -24,7 +24,7 @@ const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || '';
 const COOKIE = 'bww_dashboard_session';
 const SESSION_DAYS = 7;
-const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh']);
+const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh']);
 const loginAttempts = new Map();
 
 function escapeHtml(value) {
@@ -640,7 +640,7 @@ app.get('/embeds',requireSession,async(req,res)=>{
     db('bww_scheduled_embeds?select=id,channel_id,payload,schedule_type,interval_minutes,next_run_at,status,last_sent_at,last_error,created_at&guild_id=eq.'+g+'&order=created_at.desc&limit=100',{headers:{Prefer:'return=representation'}})
   ]);
   const embedChannels = await resolveDiscordChannelNames(req.dashboardSession, scheduled.map(item => item.channel_id));
-  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))]);
+  const rows=records.map(r=>[escapeHtml(r.payload?.title||'Ohne Titel'),escapeHtml(new Date(r.updated_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})),form('/embeds/edit',field('Embed-ID','id',r.id,'hidden')+field('Titel','title',r.payload?.title||'')+textarea('Text','description',r.payload?.description||'')+field('Bild-URL','image',r.payload?.image||'')+field('Ping vor dem Embed','ping',r.payload?.ping||'')+button('Änderungen einreihen'))+' '+form('/embeds/delete',field('Embed-ID','id',r.id,'hidden')+button('Embed löschen','danger'))]);
   const scheduledRows=scheduled.map(item=>[
     escapeHtml(item.payload?.title||item.payload?.description?.slice(0,55)||'Ohne Titel'),
     escapeHtml(embedChannels.has(String(item.channel_id)) ? '#' + embedChannels.get(String(item.channel_id)) : item.channel_id),
@@ -697,6 +697,15 @@ app.post('/embeds/cancel',requireSession,async(req,res)=>{
   await db('bww_scheduled_embeds?id=eq.'+encodeURIComponent(id)+'&guild_id=eq.'+req.dashboardSession.guild_id+'&status=eq.active',{method:'PATCH',body:JSON.stringify({status:'cancelled',cancelled_at:new Date().toISOString()})});
   res.redirect('/embeds');
 });
+app.post('/embeds/delete',requireSession,async(req,res)=>{
+  const id=String(req.body.id||'').trim();
+  if(!id||id.length>100)return res.status(400).send('Ungültige Embed-ID.');
+  const exists=await db('bww_embed_messages?select=id&guild_id=eq.'+req.dashboardSession.guild_id+'&id=eq.'+encodeURIComponent(id)+'&limit=1',{headers:{Prefer:'return=representation'}});
+  if(!exists.length)return res.status(404).send('Embed nicht gefunden.');
+  await queueAction(req,'embed_delete',{id});
+  res.redirect('/embeds');
+});
+
 app.post('/embeds/edit',requireSession,async(req,res)=>{
   const id=String(req.body.id||''),embed={title:String(req.body.title||'').slice(0,256),description:String(req.body.description||'').slice(0,4000),image:String(req.body.image||'').slice(0,1000),ping:String(req.body.ping||'').trim().slice(0,1900)};
   const exists=await db('bww_embed_messages?select=id&guild_id=eq.'+req.dashboardSession.guild_id+'&id=eq.'+id+'&limit=1',{headers:{Prefer:'return=representation'}});
