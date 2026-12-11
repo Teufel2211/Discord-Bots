@@ -54,8 +54,9 @@ async function captureMessages(guild, limitPerChannel = 1000) {
             };
             if (file.size <= MAX_ATTACHMENT_BYTES && attachmentBytes + file.size <= MAX_TOTAL_ATTACHMENT_BYTES) {
               try {
-                const response = await fetch(file.url);
-                if (response.ok) {
+                const response = await fetch(file.url, { signal: AbortSignal.timeout(10_000) });
+                const declaredLength = Number(response.headers.get('content-length') || 0);
+                if (response.ok && (!declaredLength || declaredLength <= MAX_ATTACHMENT_BYTES)) {
                   const bytes = Buffer.from(await response.arrayBuffer());
                   if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && attachmentBytes + bytes.length <= MAX_TOTAL_ATTACHMENT_BYTES) {
                     item.data = bytes.toString('base64');
@@ -257,6 +258,7 @@ async function restoreMessageArchive(guild, archive, counts) {
         name: channelName.slice(0, 100),
         type: ChannelType.GuildText,
         parent: category.id,
+        permissionOverwrites: [{ id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] }],
         topic: ('Privates Nachrichtenarchiv von #' + source.name + '. Originalnachrichten werden als Exportdatei bereitgestellt.').slice(0, 1024),
         reason: 'BWW-Server-Backup: Nachrichtenarchiv'
       });
