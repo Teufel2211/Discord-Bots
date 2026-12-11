@@ -32,12 +32,22 @@ async function assetSnapshot(url) {
 }
 
 function overwriteSnapshot(channel) {
-  return channel.permissionOverwrites?.cache?.map(overwrite => ({
-    id: overwrite.id,
-    type: overwrite.type,
-    allow: permissionValue(overwrite.allow.bitfield),
-    deny: permissionValue(overwrite.deny.bitfield)
-  })) || [];
+  const overwrites = channel.permissionOverwrites?.cache;
+  if (!overwrites || typeof overwrites.map !== 'function') return [];
+  return overwrites.map(overwrite => {
+    if (!overwrite?.id) return null;
+    // discord.js normally exposes PermissionsBitField instances here. Be
+    // defensive against partial/legacy cache entries so one malformed
+    // overwrite cannot abort the entire server backup.
+    const allow = overwrite.allow?.bitfield ?? overwrite.allow ?? 0;
+    const deny = overwrite.deny?.bitfield ?? overwrite.deny ?? 0;
+    return {
+      id: overwrite.id,
+      type: Number(overwrite.type) || 0,
+      allow: permissionValue(allow),
+      deny: permissionValue(deny)
+    };
+  }).filter(Boolean);
 }
 
 function channelSnapshot(channel) {
