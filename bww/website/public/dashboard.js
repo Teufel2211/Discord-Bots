@@ -38,7 +38,7 @@
 
   function syncNavigation(url) {
     const pathname = new URL(url, location.href).pathname;
-    document.querySelectorAll('.sidebar nav a').forEach(link => {
+    document.querySelectorAll('.primary-nav a').forEach(link => {
       const active = new URL(link.href, location.href).pathname === pathname;
       link.classList.toggle('active', active);
       link.setAttribute('aria-current', active ? 'page' : 'false');
@@ -86,17 +86,17 @@
   }
 
   document.addEventListener('pointerover', event => {
-    const link = event.target.closest('.sidebar nav a');
+    const link = event.target.closest('.primary-nav a');
     if (link) prefetch(link.href);
   });
 
   document.addEventListener('focusin', event => {
-    const link = event.target.closest('.sidebar nav a');
+    const link = event.target.closest('.primary-nav a');
     if (link) prefetch(link.href);
   });
 
   document.addEventListener('click', event => {
-    const link = event.target.closest('.sidebar nav a');
+    const link = event.target.closest('.primary-nav a');
     if (!link || event.defaultPrevented || event.button !== 0 ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(link.href, location.href);
