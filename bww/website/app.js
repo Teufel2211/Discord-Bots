@@ -73,9 +73,10 @@ function page(title, body, user) {
     '<div class="nav-cluster"><span class="nav-label">' + label + '</span>' +
     items.map(([key,code,text]) => '<a class="nav-link ' + (activeKey===key?'active':'') + '" href="' + (key==='dashboard'?'/dashboard':'/'+key) + '" data-nav="' + key + '" ' + (activeKey===key?'aria-current="page"':'') + '><span class="nav-code">' + code + '</span><span>' + text + '</span></a>').join('') +
     '</div>').join('');
-  const initials = String(user.user_id || 'BW').slice(-2).toUpperCase();
+  const displayName = String(user.display_name || user.user_id || 'Unbekannt');
+  const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').slice(0, 2).toUpperCase() || 'BW';
   const date = new Date().toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'short'});
-  return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d18"><meta name="color-scheme" content="dark"><title>' + escapeHtml(title) + ' · BWW Control</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css?v=20261211-2"><script defer src="/dashboard.js?v=20261211-2"></script></head><body class="control-app"><header class="masthead"><a class="brand" href="/dashboard"><span class="brand-symbol">B<span>W</span></span><span class="brand-name">BUNDESWEHR <b>WALDSTÄDT</b><small>COMMUNITY CONTROL SYSTEM</small></span></a><div class="masthead-center"><span class="system-tag">BWW / CONTROL</span><span class="system-divider">/</span><span class="system-context">ADMINISTRATION</span></div><div class="masthead-user"><span class="user-state"><i></i> SESSION</span><span class="user-date">' + date + '</span><span class="user-avatar">' + escapeHtml(initials) + '</span><span class="user-id">' + escapeHtml(user.user_id) + '</span><form method="post" action="/logout"><button class="logout-button" type="submit" aria-label="Abmelden" title="Abmelden">⟶</button></form></div></header><nav class="primary-nav" aria-label="Hauptnavigation"><div class="nav-inner">' + navigation + '</div></nav><main class="app-main"><div class="page-overline"><span class="overline-mark"></span> BWW CONTROL SYSTEM <span class="overline-separator">/</span> ' + escapeHtml(title.toUpperCase()) + '</div><header class="page-heading"><div><h1>' + escapeHtml(title) + '</h1><p class="page-subtitle">Verwaltung und Steuerung der Bundeswehr-Waldstädt-Community.</p></div><div class="page-reference"><span>CONTROL PANEL</span><strong>BW-OPS / 2026</strong></div></header><section class="page-content">' + body + '</section><footer class="app-footer"><span>BWW CONTROL SYSTEM <b>—</b> COMMUNITY ADMINISTRATION</span><span>AUTHENTICATED ACCESS <b>·</b> 7 DAYS</span></footer></main></body></html>';
+  return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d18"><meta name="color-scheme" content="dark"><title>' + escapeHtml(title) + ' · BWW Control</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css?v=20261211-2"><script defer src="/dashboard.js?v=20261211-2"></script></head><body class="control-app"><header class="masthead"><a class="brand" href="/dashboard"><span class="brand-symbol">B<span>W</span></span><span class="brand-name">BUNDESWEHR <b>WALDSTÄDT</b><small>COMMUNITY CONTROL SYSTEM</small></span></a><div class="masthead-center"><span class="system-tag">BWW / CONTROL</span><span class="system-divider">/</span><span class="system-context">ADMINISTRATION</span></div><div class="masthead-user"><span class="user-state"><i></i> SESSION</span><span class="user-date">' + date + '</span><span class="user-avatar">' + escapeHtml(initials) + '</span><span class="user-name" title="' + escapeHtml(user.user_id) + '">' + escapeHtml(displayName) + '</span><form method="post" action="/logout"><button class="logout-button" type="submit" aria-label="Abmelden" title="Abmelden">⟶</button></form></div></header><nav class="primary-nav" aria-label="Hauptnavigation"><div class="nav-inner">' + navigation + '</div></nav><main class="app-main"><div class="page-overline"><span class="overline-mark"></span> BWW CONTROL SYSTEM <span class="overline-separator">/</span> ' + escapeHtml(title.toUpperCase()) + '</div><header class="page-heading"><div><h1>' + escapeHtml(title) + '</h1><p class="page-subtitle">Verwaltung und Steuerung der Bundeswehr-Waldstädt-Community.</p></div><div class="page-reference"><span>CONTROL PANEL</span><strong>BW-OPS / 2026</strong></div></header><section class="page-content">' + body + '</section><footer class="app-footer"><span>BWW CONTROL SYSTEM <b>—</b> COMMUNITY ADMINISTRATION</span><span>AUTHENTICATED ACCESS <b>·</b> 7 DAYS</span></footer></main></body></html>';
 }
 
 function alertBox(message, type = 'ok') { return '<div class="notice ' + type + '"><span class="notice-mark"></span><span>' + escapeHtml(message) + '</span></div>'; }
@@ -94,6 +95,36 @@ function select(label, name, options, selected = '') {
 }
 function button(text, cls = '') { return '<button class="button ' + cls + '" type="submit">' + escapeHtml(text) + '<span aria-hidden="true">↗</span></button>'; }
 function form(action, content, cls = '') { return '<form class="' + cls + '" method="post" action="' + action + '">' + content + '</form>'; }
+
+const discordNameCache = new Map();
+const DISCORD_NAME_CACHE_MS = 5 * 60 * 1000;
+
+async function getDiscordDisplayName(session) {
+  const fallback = String(session.user_id || 'Unbekannt');
+  const token = process.env.DISCORD_TOKEN || '';
+  if (!token || !/^\d{15,22}$/.test(String(session.guild_id || '')) || !/^\d{15,22}$/.test(fallback)) return fallback;
+
+  const cacheKey = session.guild_id + ':' + fallback;
+  const cached = discordNameCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.name;
+  if (cached) discordNameCache.delete(cacheKey);
+
+  try {
+    const response = await fetch('https://discord.com/api/v10/guilds/' + session.guild_id + '/members/' + fallback, {
+      headers: { Authorization: 'Bot ' + token },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) throw new Error('Discord API HTTP ' + response.status);
+    const member = await response.json();
+    const name = String(member.nick || member.user?.global_name || member.user?.username || fallback).slice(0, 80);
+    if (discordNameCache.size > 500) discordNameCache.clear();
+    discordNameCache.set(cacheKey, { name, expiresAt: Date.now() + DISCORD_NAME_CACHE_MS });
+    return name;
+  } catch (error) {
+    console.warn('[BWW Dashboard] Discord-Anzeigename konnte nicht geladen werden:', error.message);
+    return fallback;
+  }
+}
 
 async function loadSession(req) {
   const token = cookieValue(req, COOKIE);
@@ -117,6 +148,7 @@ app.use(async (req, res, next) => {
   try {
     req.dashboardSession = await loadSession(req);
     if (!req.dashboardSession) return res.redirect('/login');
+    req.dashboardSession.display_name = await getDiscordDisplayName(req.dashboardSession);
     next();
   } catch (error) {
     console.error('[BWW Dashboard] Session-Prüfung fehlgeschlagen:', error.message);
