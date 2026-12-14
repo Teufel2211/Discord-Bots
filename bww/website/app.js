@@ -366,50 +366,76 @@ function settingsPathName(path) {
   return 'setting:' + encodeURIComponent(JSON.stringify(path));
 }
 
+const SETTINGS_GROUPS = {
+  welcome: ['Willkommenssystem', 'Steuert Begrüßungsnachrichten und den zugehörigen Kanal.'],
+  verify: ['Verifizierung', 'Legt den Verifizierungskanal und die Rolle nach erfolgreicher Prüfung fest.'],
+  status: ['Bot-Status', 'Konfiguriert den Statuskanal.'],
+  logs: ['Protokollierung', 'Bestimmt, wohin Bot- und Command-Protokolle gesendet werden.'],
+  permissions: ['Command-Berechtigungen', 'Wählt aus, welche Rollen einzelne Befehle verwenden dürfen.'],
+  raidProtection: ['Raid-Schutz', 'Kanäle und Rollen für den Schutz vor Join-Raids.'],
+  unitRoster: ['Einheitenübersicht', 'Kanal für die veröffentlichte Einheitenübersicht.'],
+  selfRoles: ['Self-Roles', 'Kanäle der veröffentlichten Self-Role-Panels.'],
+  roleRequests: ['Rollen-Anfragen', 'Kanäle und Bearbeiterrollen für Rollen-Anfrage-Panels.']
+};
+const SETTINGS_FIELD_LABELS = {
+  channelId: 'Discord-Kanal',
+  botChannelId: 'Bot-Log-Kanal',
+  commandChannelId: 'Command-Log-Kanal',
+  roleId: 'Discord-Rolle',
+  roleIds: 'Zugewiesene Rollen',
+  enabled: 'Aktiviert',
+  autoLockdown: 'Automatische Sperre',
+  joinThreshold: 'Join-Grenzwert',
+  windowSeconds: 'Zeitfenster (Sekunden)',
+  minAccountAgeDays: 'Mindestalter des Kontos (Tage)'
+};
+function settingsHumanize(value) {
+  return String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, char => char.toUpperCase());
+}
 function renderSettingsControls(value, resources, path = []) {
   if (Array.isArray(value)) {
     const key = String(path[path.length - 1] || '');
     const isRoleList = key === 'roleIds' || path[0] === 'permissions';
     if (isRoleList && value.every(item => typeof item === 'string')) {
       const selected = new Set(value.map(String));
+      const name = settingsPathName(path);
       const options = resources.roles.map(role =>
-        '<option value="' + escapeHtml(role.id) + '" ' + (selected.has(String(role.id)) ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
+        '<label class="settings-role-option"><input type="checkbox" name="' + name + '" value="' + escapeHtml(role.id) + '" ' + (selected.has(String(role.id)) ? 'checked' : '') + '><span>' + escapeHtml(role.name) + '</span></label>'
       ).join('');
-      return '<label class="field"><span>' + escapeHtml(path.join(' · ')) + ' — Rollen (Mehrfachauswahl)</span><input type="hidden" name="' + settingsPathName(path) + '" value=""><select name="' + settingsPathName(path) + '" multiple size="6" style="min-height:140px">' + options + '</select></label>';
+      return '<div class="settings-field settings-role-field" data-settings-label="' + escapeHtml(path.map(settingsHumanize).join(' ')).toLowerCase() + '"><div class="settings-field-heading"><span>' + escapeHtml(path.map(settingsHumanize).join(' · ')) + '</span><small>' + selected.size + ' ausgewählt</small></div><input class="settings-role-search" type="search" placeholder="Rolle suchen …" aria-label="Rollen suchen" data-role-search><input type="hidden" name="' + name + '" value=""><div class="settings-role-list">' + (options || '<p class="muted">Keine Rollen verfügbar.</p>') + '</div></div>';
     }
-    return value.map((item, index) => renderSettingsControls(item, resources, [...path, index])).join('');
+    return '';
   }
   if (value && typeof value === 'object') {
     return Object.entries(value).map(([key, item]) => {
-      const nextPath = [...path, key];
-      if (item && typeof item === 'object') {
-        return '<details class="settings-group" open><summary>' + escapeHtml(key) + '</summary><div class="form-grid">' + renderSettingsControls(item, resources, nextPath) + '</div></details>';
-      }
-      const normalized = key.toLowerCase();
-      if (typeof item === 'string' && /^(channelid|channel_id)$/.test(normalized)) {
-        const exists = resources.channels.some(channel => String(channel.id) === item);
-        const options = resources.channels.map(channel =>
-          '<option value="' + escapeHtml(channel.id) + '" ' + (String(channel.id) === item ? 'selected' : '') + '>#' + escapeHtml(channel.name) + '</option>'
-        ).join('');
-        return '<label class="field"><span>' + escapeHtml(nextPath.join(' · ')) + ' — Kanal</span><select name="' + settingsPathName(nextPath) + '">' +
-          (exists ? '' : '<option value="' + escapeHtml(item) + '" selected>[Nicht verfügbar] ' + escapeHtml(item) + '</option>') +
-          '<option value="">Nicht festgelegt</option>' + options + '</select></label>';
-      }
-      if (typeof item === 'string' && /^(roleid|role_id)$/.test(normalized)) {
-        const exists = resources.roles.some(role => String(role.id) === item);
-        const options = resources.roles.map(role =>
-          '<option value="' + escapeHtml(role.id) + '" ' + (String(role.id) === item ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
-        ).join('');
-        return '<label class="field"><span>' + escapeHtml(nextPath.join(' · ')) + ' — Rolle</span><select name="' + settingsPathName(nextPath) + '">' +
-          (exists ? '' : '<option value="' + escapeHtml(item) + '" selected>[Nicht verfügbar] ' + escapeHtml(item) + '</option>') +
-          '<option value="">Nicht festgelegt</option>' + options + '</select></label>';
-      }
-      return '';
+      if (['panels', 'pending', 'messageId', 'imageMessageId', 'topImageMessageId', 'imageChannelId'].includes(key)) return '';
+      return renderSettingsControls(item, resources, [...path, key]);
     }).join('');
+  }
+  const key = String(path[path.length - 1] || '');
+  const normalized = key.toLowerCase();
+  const label = SETTINGS_FIELD_LABELS[key] || settingsHumanize(key);
+  if (typeof value !== 'string') return '';
+  if (/^(channelid|channel_id)$/.test(normalized)) {
+    const exists = resources.channels.some(channel => String(channel.id) === value);
+    const options = resources.channels.map(channel =>
+      '<option value="' + escapeHtml(channel.id) + '" ' + (String(channel.id) === value ? 'selected' : '') + '>#' + escapeHtml(channel.name) + '</option>'
+    ).join('');
+    return '<label class="field settings-field" data-settings-label="' + escapeHtml((path.map(settingsHumanize).join(' ') + ' ' + label).toLowerCase()) + '"><span>' + escapeHtml(label) + '</span><select name="' + settingsPathName(path) + '">' +
+      (value && !exists ? '<option value="' + escapeHtml(value) + '" selected>Nicht mehr verfügbar (alte Zuordnung)</option>' : '') +
+      '<option value="">Nicht festgelegt</option>' + options + '</select><small>' + escapeHtml(path.slice(0, -1).map(settingsHumanize).join(' · ')) + '</small></label>';
+  }
+  if (/^(roleid|role_id)$/.test(normalized)) {
+    const exists = resources.roles.some(role => String(role.id) === value);
+    const options = resources.roles.map(role =>
+      '<option value="' + escapeHtml(role.id) + '" ' + (String(role.id) === value ? 'selected' : '') + '>' + escapeHtml(role.name) + '</option>'
+    ).join('');
+    return '<label class="field settings-field" data-settings-label="' + escapeHtml((path.map(settingsHumanize).join(' ') + ' ' + label).toLowerCase()) + '"><span>' + escapeHtml(label) + '</span><select name="' + settingsPathName(path) + '">' +
+      (value && !exists ? '<option value="' + escapeHtml(value) + '" selected>Nicht mehr verfügbar (alte Zuordnung)</option>' : '') +
+      '<option value="">Nicht festgelegt</option>' + options + '</select><small>' + escapeHtml(path.slice(0, -1).map(settingsHumanize).join(' · ')) + '</small></label>';
   }
   return '';
 }
-
 function setNestedSetting(target, path, value) {
   let current = target;
   for (let index = 0; index < path.length - 1; index++) {
@@ -878,12 +904,19 @@ app.get('/einstellungen',requireSession,async(req,res)=>{
   let resourceError='';
   try { resources=await getDiscordGuildResources(req.dashboardSession); }
   catch(error) { resourceError='Discord-Kanäle und -Rollen konnten nicht geladen werden: '+error.message; }
-  const controls=renderSettingsControls(settings,resources);
-  const body=card('Discord-Kanäle und Rollen auswählen',
-    (resourceError ? alertBox(resourceError,'error') : '') +
-    '<p class="muted">Wähle vorhandene Discord-Kanäle und Rollen direkt aus. Mehrfachauswahl: Strg (Windows) bzw. Cmd (Mac) gedrückt halten. Die Datenbank speichert weiterhin die Discord-IDs.</p>' +
-    form('/einstellungen/save', (controls || '<p class="muted">Keine Kanal- oder Rollen-Zuordnungen in den aktuellen Einstellungen gefunden.</p>') + button('Auswahl speichern'), 'form-grid')
-  );
+  const sections=Object.entries(settings).map(([key,value])=>{
+    const controls=renderSettingsControls(value,resources,[key]);
+    if(!controls.trim()) return '';
+    const [title,description]=SETTINGS_GROUPS[key]||[settingsHumanize(key),'Einstellungen dieses Bereichs.'];
+    const count=(controls.match(/class="field settings-field|class="settings-field settings-role-field/g)||[]).length;
+    return '<details class="settings-section" open data-settings-section><summary><span class="settings-section-title">'+escapeHtml(title)+'</span><span class="settings-section-description">'+escapeHtml(description)+'</span><span class="settings-section-count">'+count+'</span></summary><div class="settings-section-body">'+controls+'</div></details>';
+  }).join('');
+  const channelCount=(sections.match(/<select name="setting:/g)||[]).length;
+  const roleCount=(sections.match(/settings-role-field/g)||[]).length;
+  const body='<div class="settings-intro"><div><span class="settings-eyebrow">SYSTEMKONFIGURATION</span><h2>Server-Einstellungen zentral verwalten</h2><p>Ordne Discord-Kanäle und Rollen den BWW-Funktionen zu. Die Auswahl wird direkt mit deinem Server abgeglichen.</p></div><div class="settings-summary"><div><strong>'+channelCount+'</strong><span>Kanal-Zuordnungen</span></div><div><strong>'+roleCount+'</strong><span>Rollen-Gruppen</span></div><div><strong>'+resources.roles.length+'</strong><span>Verfügbare Rollen</span></div></div></div>'+
+    (resourceError?alertBox(resourceError,'error'):'')+
+    '<section class="settings-toolbar"><label class="settings-search-wrap"><span>FINDEN</span><input type="search" placeholder="Einstellung oder Funktion suchen …" data-settings-search></label><span class="settings-hint">Änderungen werden erst nach dem Speichern übernommen.</span></section>'+
+    form('/einstellungen/save','<div class="settings-sections">'+(sections||'<p class="muted">Keine bearbeitbaren Kanal- oder Rollen-Zuordnungen gefunden.</p>')+'</div><div class="settings-savebar"><span>Prüfe deine Auswahl vor dem Speichern.</span>'+button('Änderungen speichern')+'</div>','settings-form');
   res.send(page('Einstellungen',body,req.dashboardSession));
 });
 app.post('/einstellungen/save',requireSession,async(req,res)=>{
