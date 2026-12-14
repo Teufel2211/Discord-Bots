@@ -190,7 +190,7 @@ module.exports = async (interaction, client) => {
     const request = config.roleRequests?.pending?.[requestId];
     if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
     const reviewer = await interaction.guild.members.fetch(interaction.user.id);
-    if (!reviewer.permissions.has(PermissionFlagsBits.Administrator) && !reviewer.roles.cache.has(request.reviewerRoleId)) {
+    if (!reviewer.roles.cache.has(request.reviewerRoleId)) {
       return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
     }
     const modal = new ModalBuilder()
@@ -260,7 +260,7 @@ module.exports = async (interaction, client) => {
     const request = config.roleRequests?.pending?.[requestId];
     if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
     const reviewer = await interaction.guild.members.fetch(interaction.user.id);
-    if (!reviewer.permissions.has(PermissionFlagsBits.Administrator) && !reviewer.roles.cache.has(request.reviewerRoleId)) {
+    if (!reviewer.roles.cache.has(request.reviewerRoleId)) {
       return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
     }
     const reasonText = interaction.fields.getTextInputValue('reason').trim();
