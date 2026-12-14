@@ -25,7 +25,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   logs: { botChannelId: '', commandChannelId: '', commandCatalogHash: '' },
   raidProtection: { enabled: false, joinThreshold: 6, windowSeconds: 12, minAccountAgeDays: 0, autoLockdown: true },
   unitRoster: { channelId: '', messageId: '' },
-  selfRoles: { panels: {} }
+  selfRoles: { panels: {} },
+  roleRequests: { panels: {}, pending: {} }
 });
 
 const settingsCache = new Map();
@@ -70,6 +71,10 @@ function mergeSettings(value) {
     raidProtection: { ...DEFAULT_SETTINGS.raidProtection, ...(parsed.raidProtection || {}) },
     unitRoster: parsed.unitRoster && typeof parsed.unitRoster === 'object' ? { channelId: String(parsed.unitRoster.channelId || ''), messageId: String(parsed.unitRoster.messageId || '') } : { channelId: '', messageId: '' },
     selfRoles: { panels: parsed.selfRoles?.panels && typeof parsed.selfRoles.panels === 'object' && !Array.isArray(parsed.selfRoles.panels) ? parsed.selfRoles.panels : {} },
+    roleRequests: {
+      panels: parsed.roleRequests?.panels && typeof parsed.roleRequests.panels === 'object' && !Array.isArray(parsed.roleRequests.panels) ? parsed.roleRequests.panels : {},
+      pending: parsed.roleRequests?.pending && typeof parsed.roleRequests.pending === 'object' && !Array.isArray(parsed.roleRequests.pending) ? parsed.roleRequests.pending : {}
+    },
     recurringMessages: Array.isArray(parsed.recurringMessages) ? parsed.recurringMessages : []
   };
 }
