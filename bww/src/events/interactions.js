@@ -1,4 +1,4 @@
-const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, requestDiscordAccess, syncDiscordUser } = require('../utils/rover');
@@ -160,6 +160,145 @@ module.exports = async (interaction, client) => {
       console.error('[BWW Self-Roles] Rollenänderung fehlgeschlagen:', error.message);
       return interaction.reply({ content: '❌ Rollen konnten nicht geändert werden. Prüfe die Rollenposition und die Berechtigung „Rollen verwalten“ des Bots.', ...EPHEMERAL });
     }
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('bww_rr_select_')) {
+    const panelId = interaction.customId.slice('bww_rr_select_'.length);
+    const panel = config.roleRequests?.panels?.[panelId];
+    if (!panel || interaction.message?.id !== panelId) return interaction.reply({ content: '❌ Dieses Rollen-Anfrage-Panel ist nicht mehr gültig.', ...EPHEMERAL });
+    const roleId = interaction.values?.[0];
+    if (!panel.roleIds?.includes(roleId)) return interaction.reply({ content: '❌ Diese Rolle gehört nicht zu diesem Panel.', ...EPHEMERAL });
+    const role = interaction.guild.roles.cache.get(roleId) || await interaction.guild.roles.fetch(roleId).catch(() => null);
+    if (!role) return interaction.reply({ content: '❌ Diese Rolle existiert nicht mehr.', ...EPHEMERAL });
+    const modal = new ModalBuilder()
+      .setCustomId('bww_rr_submit_' + panelId + '_' + roleId)
+      .setTitle('Rolle anfragen');
+    const reason = new TextInputBuilder()
+      .setCustomId('reason')
+      .setLabel('Warum möchtest du diese Rolle?')
+      .setStyle(TextInputStyle.Paragraph)
+      .setMinLength(10)
+      .setMaxLength(1000)
+      .setRequired(true)
+      .setPlaceholder('Beschreibe kurz, warum du die Rolle benötigst …');
+    modal.addComponents(new ActionRowBuilder().addComponents(reason));
+    return interaction.showModal(modal);
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('bww_rr_review_')) {
+    const [, , , decision, requestId] = interaction.customId.split('_');
+    if (!['accept', 'deny'].includes(decision)) return;
+    const request = config.roleRequests?.pending?.[requestId];
+    if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    if (!reviewer.permissions.has(PermissionFlagsBits.Administrator) && !reviewer.roles.cache.has(request.reviewerRoleId)) {
+      return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
+    }
+    const modal = new ModalBuilder()
+      .setCustomId('bww_rr_decision_' + decision + '_' + requestId)
+      .setTitle(decision === 'accept' ? 'Anfrage annehmen' : 'Anfrage ablehnen');
+    const reason = new TextInputBuilder()
+      .setCustomId('reason')
+      .setLabel('Begründung der Entscheidung')
+      .setStyle(TextInputStyle.Paragraph)
+      .setMinLength(3)
+      .setMaxLength(1000)
+      .setRequired(true)
+      .setPlaceholder('Begründung für die Entscheidung …');
+    modal.addComponents(new ActionRowBuilder().addComponents(reason));
+    return interaction.showModal(modal);
+  }
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('bww_rr_submit_')) {
+    const [, , , panelId, roleId] = interaction.customId.split('_');
+    const panel = config.roleRequests?.panels?.[panelId];
+    if (!panel || !panel.roleIds?.includes(roleId)) return interaction.reply({ content: '❌ Dieses Rollen-Anfrage-Panel ist nicht mehr gültig.', ...EPHEMERAL });
+    const role = interaction.guild.roles.cache.get(roleId) || await interaction.guild.roles.fetch(roleId).catch(() => null);
+    if (!role) return interaction.reply({ content: '❌ Die angefragte Rolle existiert nicht mehr.', ...EPHEMERAL });
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    if (member.roles.cache.has(roleId)) return interaction.reply({ content: 'ℹ️ Du besitzt diese Rolle bereits.', ...EPHEMERAL });
+    const existing = Object.values(config.roleRequests?.pending || {}).find(item => item.userId === interaction.user.id && item.roleId === roleId);
+    if (existing) return interaction.reply({ content: '⏳ Für diese Rolle liegt bereits eine offene Anfrage von dir vor.', ...EPHEMERAL });
+    const logChannel = await interaction.guild.channels.fetch(panel.logChannelId).catch(() => null);
+    if (!logChannel?.isTextBased() || !logChannel.send) return interaction.reply({ content: '❌ Der konfigurierte Log-Kanal ist nicht verfügbar.', ...EPHEMERAL });
+    const reasonText = interaction.fields.getTextInputValue('reason').trim();
+    if (reasonText.length < 10) return interaction.reply({ content: '❌ Bitte gib eine aussagekräftige Begründung mit mindestens 10 Zeichen an.', ...EPHEMERAL });
+    const requestId = require('crypto').randomBytes(6).toString('hex');
+    const requestEmbed = new EmbedBuilder()
+      .setColor(0x5865F2)
+      .setTitle('Neue Rollen-Anfrage')
+      .setDescription('Eine neue Rollen-Anfrage wartet auf Bearbeitung.')
+      .addFields(
+        { name: 'Antragsteller', value: '<@' + interaction.user.id + '> (' + interaction.user.tag + ')', inline: true },
+        { name: 'Angefragte Rolle', value: '<@&' + roleId + '> · ' + role.name, inline: true },
+        { name: 'Begründung', value: reasonText.slice(0, 1024) }
+      )
+      .setFooter({ text: 'Anfrage-ID: ' + requestId })
+      .setTimestamp();
+    const actions = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('bww_rr_review_accept_' + requestId).setLabel('Annehmen').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('bww_rr_review_deny_' + requestId).setLabel('Ablehnen').setStyle(ButtonStyle.Danger)
+    );
+    const logMessage = await logChannel.send({ embeds: [requestEmbed], components: [actions], allowedMentions: { parse: [] } });
+    config.roleRequests = config.roleRequests || { panels: {}, pending: {} };
+    config.roleRequests.pending = config.roleRequests.pending || {};
+    config.roleRequests.pending[requestId] = {
+      guildId: interaction.guildId,
+      panelId,
+      logChannelId: logChannel.id,
+      logMessageId: logMessage.id,
+      userId: interaction.user.id,
+      roleId,
+      reviewerRoleId: panel.reviewerRoleId,
+      reason: reasonText,
+      createdAt: new Date().toISOString()
+    };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    return interaction.reply({ content: '✅ Deine Anfrage für **' + role.name + '** wurde an das zuständige Team gesendet.', ...EPHEMERAL });
+  }
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('bww_rr_decision_')) {
+    const [, , , decision, requestId] = interaction.customId.split('_');
+    if (!['accept', 'deny'].includes(decision)) return;
+    const request = config.roleRequests?.pending?.[requestId];
+    if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
+    const reviewer = await interaction.guild.members.fetch(interaction.user.id);
+    if (!reviewer.permissions.has(PermissionFlagsBits.Administrator) && !reviewer.roles.cache.has(request.reviewerRoleId)) {
+      return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
+    }
+    const reasonText = interaction.fields.getTextInputValue('reason').trim();
+    if (reasonText.length < 3) return interaction.reply({ content: '❌ Bitte gib eine Begründung mit mindestens 3 Zeichen an.', ...EPHEMERAL });
+    const role = await interaction.guild.roles.fetch(request.roleId).catch(() => null);
+    const target = await interaction.guild.members.fetch(request.userId).catch(() => null);
+    if (!target) return interaction.reply({ content: '❌ Der Antragsteller ist nicht mehr auf dem Server. Die Anfrage bleibt offen.', ...EPHEMERAL });
+    if (decision === 'accept') {
+      if (!role) return interaction.reply({ content: '❌ Die angefragte Rolle existiert nicht mehr. Die Anfrage bleibt offen.', ...EPHEMERAL });
+      const botMember = await interaction.guild.members.fetchMe();
+      if (role.managed || role.id === interaction.guild.id || botMember.roles.highest.comparePositionTo(role) <= 0) {
+        return interaction.reply({ content: '❌ Der Bot kann diese Rolle aufgrund der Rollen-Hierarchie nicht vergeben. Die Anfrage bleibt offen.', ...EPHEMERAL });
+      }
+      if (!target.roles.cache.has(role.id)) await target.roles.add(role, 'Rollen-Anfrage angenommen durch ' + interaction.user.tag);
+    }
+    const logChannel = await interaction.guild.channels.fetch(request.logChannelId).catch(() => null);
+    const logMessage = logChannel?.messages ? await logChannel.messages.fetch(request.logMessageId).catch(() => null) : null;
+    const resultTitle = decision === 'accept' ? 'Rollen-Anfrage angenommen' : 'Rollen-Anfrage abgelehnt';
+    const resultEmbed = new EmbedBuilder()
+      .setColor(decision === 'accept' ? 0x57F287 : 0xED4245)
+      .setTitle(resultTitle)
+      .setDescription('Die Anfrage wurde von <@' + interaction.user.id + '> bearbeitet.')
+      .addFields(
+        { name: 'Antragsteller', value: '<@' + request.userId + '>', inline: true },
+        { name: 'Rolle', value: '<@&' + request.roleId + '>', inline: true },
+        { name: 'Begründung des Antragstellers', value: String(request.reason || '—').slice(0, 1024) },
+        { name: 'Entscheidungsgrund', value: reasonText.slice(0, 1024) }
+      )
+      .setFooter({ text: 'Anfrage-ID: ' + requestId })
+      .setTimestamp();
+    if (logMessage) await logMessage.edit({ embeds: [resultEmbed], components: [], allowedMentions: { parse: [] } });
+    const dmText = decision === 'accept'
+      ? '✅ Deine Anfrage für **' + (role?.name || 'die Rolle') + '** wurde angenommen.\n**Begründung:** ' + reasonText
+      : '❌ Deine Anfrage für **' + (role?.name || 'die Rolle') + '** wurde abgelehnt.\n**Begründung:** ' + reasonText;
+    await target.send({ content: dmText, allowedMentions: { parse: [] } }).catch(() => {});
+    delete config.roleRequests.pending[requestId];
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    return interaction.reply({ content: '✅ Anfrage wurde ' + (decision === 'accept' ? 'angenommen' : 'abgelehnt') + '. Die Entscheidung wurde protokolliert.', ...EPHEMERAL });
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
@@ -415,6 +554,58 @@ module.exports = async (interaction, client) => {
     }
     return interaction.reply({ content: '✅ Self-Role-Panel wurde in ' + channel + ' erstellt. Embed-Text, Embed-Farbe, Button-Namen, Button-Farben und Emojis wurden gespeichert.', ...EPHEMERAL });
   }
+
+  if (command === 'rollen-anfrage-panel') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Rollen-Anfrage-Panels erstellen.', ...EPHEMERAL });
+    const channel = interaction.options.getChannel('kanal', true);
+    const logChannel = interaction.options.getChannel('logkanal', true);
+    const reviewerRole = interaction.options.getRole('bearbeiterrolle', true);
+    for (const targetChannel of [channel, logChannel]) {
+      const perms = targetChannel.permissionsFor(await interaction.guild.members.fetchMe());
+      if (!targetChannel.isTextBased() || !targetChannel.send || !perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+        return interaction.reply({ content: '❌ Im Kanal ' + targetChannel + ' fehlen dem Bot Rechte zum Ansehen, Schreiben oder Einbetten.', ...EPHEMERAL });
+      }
+    }
+    const botMember = await interaction.guild.members.fetchMe();
+    const roles = [];
+    for (let i = 1; i <= 20; i++) {
+      const role = interaction.options.getRole('rolle' + i);
+      if (!role) continue;
+      if (role.managed || role.id === interaction.guild.id || botMember.roles.highest.comparePositionTo(role) <= 0) {
+        return interaction.reply({ content: '❌ Die Rolle **' + role.name + '** kann der Bot aufgrund der Rollen-Hierarchie nicht vergeben.', ...EPHEMERAL });
+      }
+      if (roles.some(item => item.id === role.id)) return interaction.reply({ content: '❌ Die Rolle **' + role.name + '** wurde mehrfach ausgewählt.', ...EPHEMERAL });
+      roles.push(role);
+    }
+    if (!roles.length) return interaction.reply({ content: '❌ Wähle mindestens eine anfragbare Rolle aus (bis zu 20).', ...EPHEMERAL });
+    const title = (interaction.options.getString('titel') || 'Rollen anfragen').trim().slice(0, 200);
+    const description = (interaction.options.getString('beschreibung') || 'Wähle eine Rolle aus der Liste und begründe deine Anfrage. Das zuständige Team prüft sie.').trim().slice(0, 3500);
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('bww_rr_select_PENDING')
+      .setPlaceholder('Gewünschte Rolle auswählen …')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .addOptions(roles.map(role => ({ label: role.name.slice(0, 100), value: role.id, description: ('Rolle anfragen: ' + role.name).slice(0, 100) })));
+    const panelEmbed = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(description).addFields({ name: 'Verfügbare Rollen', value: roles.map(role => '• ' + role.name).join('\n').slice(0, 1024) });
+    const sent = await channel.send({ embeds: [panelEmbed], components: [new ActionRowBuilder().addComponents(menu)], allowedMentions: { parse: [] } });
+    menu.setCustomId('bww_rr_select_' + sent.id);
+    await sent.edit({ components: [new ActionRowBuilder().addComponents(menu)] });
+    config.roleRequests = config.roleRequests || { panels: {}, pending: {} };
+    config.roleRequests.panels = config.roleRequests.panels || {};
+    config.roleRequests.panels[sent.id] = {
+      channelId: channel.id,
+      logChannelId: logChannel.id,
+      reviewerRoleId: reviewerRole.id,
+      roleIds: roles.map(role => role.id),
+      title,
+      description,
+      createdBy: interaction.user.id,
+      createdAt: new Date().toISOString()
+    };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    return interaction.reply({ content: '✅ Rollen-Anfrage-Panel mit **' + roles.length + ' Rollen** wurde in ' + channel + ' veröffentlicht. Anfragen gehen an ' + logChannel + '; bearbeiten darf ' + reviewerRole + '.', ...EPHEMERAL });
+  }
+
   if (command.startsWith('einheit-')) return handleUnitCommand(interaction, config);
   if (command.startsWith('setup-')) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen das Setup ändern.', ...EPHEMERAL });
