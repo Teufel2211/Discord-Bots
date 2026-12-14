@@ -105,6 +105,34 @@
     load(url.pathname + url.search);
   });
 
+  document.addEventListener('input', event => {
+    if (event.target.matches('[data-settings-search]')) {
+      const query = event.target.value.trim().toLocaleLowerCase('de');
+      document.querySelectorAll('[data-settings-section]').forEach(section => {
+        const searchable = (section.textContent || '').toLocaleLowerCase('de');
+        const match = !query || searchable.includes(query);
+        section.classList.toggle('is-hidden', !match);
+        if (query && match) section.open = true;
+      });
+    }
+    if (event.target.matches('[data-role-search]')) {
+      const query = event.target.value.trim().toLocaleLowerCase('de');
+      const field = event.target.closest('.settings-role-field');
+      field?.querySelectorAll('.settings-role-option').forEach(option => {
+        option.classList.toggle('is-hidden', !option.textContent.toLocaleLowerCase('de').includes(query));
+      });
+    }
+  });
+
+  document.addEventListener('change', event => {
+    if (event.target.matches('.settings-role-option input[type="checkbox"]')) {
+      const field = event.target.closest('.settings-role-field');
+      const count = field?.querySelectorAll('.settings-role-option input:checked').length || 0;
+      const label = field?.querySelector('.settings-field-heading small');
+      if (label) label.textContent = count + ' ausgewählt';
+    }
+  });
+
   document.addEventListener('submit', event => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== 'post') return;
