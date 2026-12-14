@@ -40,7 +40,7 @@ module.exports = async (member) => {
     const config = await getGuildSettings(member.guild.id);
 
     // Automatische Join-Rollen werden unabhängig vom Willkommenskanal vergeben.
-    const configuredRoleIds = [...new Set((Array.isArray(config.joinRoles?.roleIds) ? config.joinRoles.roleIds : []).map(String).filter(id => /^\\d{15,22}$/.test(id)))];
+    const configuredRoleIds = [...new Set((Array.isArray(config.joinRoles?.roleIds) ? config.joinRoles.roleIds : []).map(String).filter(id => /^\d{15,22}$/.test(id)))];
     if (configuredRoleIds.length) {
       try {
         const botMember = member.guild.members.me || await member.guild.members.fetchMe();
