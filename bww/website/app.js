@@ -375,6 +375,7 @@ const SETTINGS_GROUPS = {
   raidProtection: ['Raid-Schutz', 'Kanäle und Rollen für den Schutz vor Join-Raids.'],
   unitRoster: ['Einheitenübersicht', 'Kanal für die veröffentlichte Einheitenübersicht.'],
   selfRoles: ['Self-Roles', 'Kanäle der veröffentlichten Self-Role-Panels.'],
+  joinRoles: ['Automatische Join-Rollen', 'Diese Rollen werden neuen Mitgliedern direkt beim Beitritt automatisch zugewiesen.'],
   roleRequests: ['Rollen-Anfragen', 'Kanäle und Bearbeiterrollen für Rollen-Anfrage-Panels.']
 };
 const SETTINGS_FIELD_LABELS = {
