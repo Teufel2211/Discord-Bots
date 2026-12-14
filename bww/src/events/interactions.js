@@ -560,6 +560,7 @@ module.exports = async (interaction, client) => {
     const channel = interaction.options.getChannel('kanal', true);
     const logChannel = interaction.options.getChannel('logkanal', true);
     const reviewerRole = interaction.options.getRole('bearbeiterrolle', true);
+    if (reviewerRole.id === interaction.guild.id) return interaction.reply({ content: '❌ @everyone kann nicht als Bearbeiter-Rolle verwendet werden. Wähle eine eigene Team-Rolle.', ...EPHEMERAL });
     for (const targetChannel of [channel, logChannel]) {
       const perms = targetChannel.permissionsFor(await interaction.guild.members.fetchMe());
       if (!targetChannel.isTextBased() || !targetChannel.send || !perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
