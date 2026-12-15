@@ -31,6 +31,30 @@ function selfRoleIsAssignable(role, botMember) {
     PermissionFlagsBits.ModerateMembers | PermissionFlagsBits.MentionEveryone;
   return !role.permissions.any(dangerous);
 }
+function buildRoleRequestComponents(panel, panelId, page = 0) {
+  const roleIds = Array.isArray(panel.roleIds) ? panel.roleIds : [];
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(roleIds.length / pageSize));
+  const safePage = Math.max(0, Math.min(pageCount - 1, page));
+  const pageIds = roleIds.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('bww_rr_select_' + panelId)
+    .setPlaceholder('Gewünschte Rolle auswählen …')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(pageIds.map(roleId => {
+      const role = panel.guildRoles?.[roleId];
+      return { label: String(role?.name || 'Rolle nicht verfügbar').slice(0, 100), value: roleId };
+    }));
+  const rows = [new ActionRowBuilder().addComponents(menu)];
+  if (pageCount > 1) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('bww_rr_page_' + panelId + '_' + (safePage - 1)).setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(safePage === 0),
+      new ButtonBuilder().setCustomId('bww_rr_page_' + panelId + '_' + (safePage + 1)).setLabel('Weiter').setStyle(ButtonStyle.Secondary).setDisabled(safePage >= pageCount - 1)
+    ));
+  }
+  return rows;
+}
 function hasGiveawayManagePermission(interaction, config) {
   if (interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return true;
   const roles = config.permissions['giveaway'] || [];
@@ -162,6 +186,36 @@ module.exports = async (interaction, client) => {
     }
   }
 
+  if (interaction.isButton() && interaction.customId.startsWith('bww_rr_page_')) {
+    const suffix = interaction.customId.slice('bww_rr_page_'.length);
+    const splitAt = suffix.lastIndexOf('_');
+    const panelId = suffix.slice(0, splitAt);
+    const page = Number(suffix.slice(splitAt + 1));
+    const panel = config.roleRequests?.panels?.[panelId];
+    if (!panel || interaction.message?.id !== panelId || !Number.isInteger(page)) {
+      return interaction.reply({ content: '❌ Dieses Rollen-Anfrage-Panel ist nicht mehr gültig.', ...EPHEMERAL });
+    }
+    const roleIds = Array.isArray(panel.roleIds) ? panel.roleIds : [];
+    const start = page * 25;
+    const pageIds = roleIds.slice(start, start + 25);
+    if (!pageIds.length) return interaction.reply({ content: '❌ Diese Seite enthält keine Rollen.', ...EPHEMERAL });
+    const roles = await Promise.all(pageIds.map(id => interaction.guild.roles.fetch(id).catch(() => null)));
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('bww_rr_select_' + panelId)
+      .setPlaceholder('Gewünschte Rolle auswählen …')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .addOptions(roles.filter(Boolean).map(role => ({ label: role.name.slice(0, 100), value: role.id })));
+    const pageCount = Math.ceil(roleIds.length / 25);
+    const rows = [new ActionRowBuilder().addComponents(menu)];
+    if (pageCount > 1) {
+      rows.push(new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('bww_rr_page_' + panelId + '_' + (page - 1)).setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
+        new ButtonBuilder().setCustomId('bww_rr_page_' + panelId + '_' + (page + 1)).setLabel('Weiter').setStyle(ButtonStyle.Secondary).setDisabled(page >= pageCount - 1)
+      ));
+    }
+    return interaction.update({ components: rows });
+  }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('bww_rr_select_')) {
     const panelId = interaction.customId.slice('bww_rr_select_'.length);
     const panel = config.roleRequests?.panels?.[panelId];
@@ -632,19 +686,13 @@ module.exports = async (interaction, client) => {
         if (component.customId === 'bww_rr_setup_finish') {
           const roles = roleList.filter(role => selectedRoleIds.has(role.id));
           if (!roles.length) return component.reply({ content: '❌ Wähle mindestens eine Rolle aus.', ...EPHEMERAL });
-          const menu = new StringSelectMenuBuilder()
-            .setCustomId('bww_rr_select_PENDING')
-            .setPlaceholder('Gewünschte Rolle auswählen …')
-            .setMinValues(1)
-            .setMaxValues(1)
-            .addOptions(roles.map(role => ({ label: role.name.slice(0, 100), value: role.id, description: ('Rolle anfragen: ' + role.name).slice(0, 100) })));
-          const roleLines = roles.map(role => '• ' + role.name);
-          const roleField = roleLines.join('\n').slice(0, 1024);
+          const roleField = roles.slice(0, 12).map(role => '• ' + role.name).join('\n').slice(0, 1024);
           const panelEmbed = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(description)
-            .addFields({ name: 'Verfügbare Rollen (' + roles.length + ')', value: roleField });
-          const sent = await channel.send({ embeds: [panelEmbed], components: [new ActionRowBuilder().addComponents(menu)], allowedMentions: { parse: [] } });
-          menu.setCustomId('bww_rr_select_' + sent.id);
-          await sent.edit({ components: [new ActionRowBuilder().addComponents(menu)] });
+            .addFields({ name: 'Verfügbare Rollen (' + roles.length + ')', value: roleField + (roles.length > 12 ? '\n… und weitere Rollen im Auswahlmenü.' : '') });
+          const panelData = { roleIds: roles.map(role => role.id) };
+          const sent = await channel.send({ embeds: [panelEmbed], components: [], allowedMentions: { parse: [] } });
+          panelData.guildRoles = Object.fromEntries(roles.map(role => [role.id, { name: role.name }]));
+          await sent.edit({ components: buildRoleRequestComponents(panelData, sent.id, 0) });
           config.roleRequests = config.roleRequests || { panels: {}, pending: {} };
           config.roleRequests.panels = config.roleRequests.panels || {};
           config.roleRequests.panels[sent.id] = {
