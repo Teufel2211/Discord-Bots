@@ -166,3 +166,25 @@ code{padding:3px 6px;border:1px solid #2b3e5b;background:#101d30;color:#8fdcf8;f
 .settings-savebar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px;padding:13px 16px;border:1px solid var(--line-bright);background:#0b1422f2;backdrop-filter:blur(12px)}
 .settings-savebar>span{color:var(--muted);font-size:10px}
 @media(max-width:760px){.settings-intro{align-items:flex-start;flex-direction:column}.settings-summary{width:100%;flex-wrap:wrap}.settings-summary>div{flex:1;min-width:90px}.settings-toolbar{align-items:stretch;flex-direction:column}.settings-hint{padding:0}.settings-section>summary{grid-template-columns:1fr 30px;gap:5px}.settings-section-description{grid-column:1}.settings-section-count{grid-column:2;grid-row:1}.settings-section>summary:after{grid-column:2;grid-row:2}.settings-section-body{grid-template-columns:1fr}.settings-savebar{align-items:stretch;flex-direction:column}.settings-savebar .button{width:100%}}
+
+
+/* Rollen-Anfragen: übersichtliche Panel- und Rollen-Konfiguration */
+.role-request-editor { gap: 18px; }
+.role-request-config-list { display: grid; gap: 12px; margin: 18px 0; }
+.role-request-config-row {
+  display: grid;
+  grid-template-columns: minmax(180px, .8fr) minmax(220px, 1fr) minmax(200px, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line, rgba(255,255,255,.1));
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+}
+.role-request-config-row > .settings-role-option { align-self: center; }
+.role-request-config-row select[multiple] { min-height: 92px; }
+.role-request-panel-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; color: var(--muted, #9aa4b8); font-size: 13px; }
+.role-request-editor h3 { margin: 8px 0 0; }
+@media (max-width: 900px) {
+  .role-request-config-row { grid-template-columns: 1fr; }
+}
