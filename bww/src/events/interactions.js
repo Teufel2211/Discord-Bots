@@ -1,4 +1,4 @@
-const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, AttachmentBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, AttachmentBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, requestDiscordAccess, syncDiscordUser } = require('../utils/rover');
@@ -244,8 +244,9 @@ module.exports = async (interaction, client) => {
     const request = config.roleRequests?.pending?.[requestId];
     if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
     const reviewer = await interaction.guild.members.fetch(interaction.user.id);
-    if (!reviewer.roles.cache.has(request.reviewerRoleId)) {
-      return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
+    const allowedReviewerRoleIds = Array.isArray(request.reviewerRoleIds) && request.reviewerRoleIds.length ? request.reviewerRoleIds : [request.reviewerRoleId].filter(Boolean);
+    if (!allowedReviewerRoleIds.some(roleId => reviewer.roles.cache.has(roleId))) {
+      return interaction.reply({ content: '❌ Du besitzt keine der für diese Rollen-Anfrage freigegebenen Bearbeiter-Rollen.', ...EPHEMERAL });
     }
     const modal = new ModalBuilder()
       .setCustomId('bww_rr_decision_' + decision + '_' + requestId)
@@ -271,7 +272,8 @@ module.exports = async (interaction, client) => {
     if (member.roles.cache.has(roleId)) return interaction.reply({ content: 'ℹ️ Du besitzt diese Rolle bereits.', ...EPHEMERAL });
     const existing = Object.values(config.roleRequests?.pending || {}).find(item => item.userId === interaction.user.id && item.roleId === roleId);
     if (existing) return interaction.reply({ content: '⏳ Für diese Rolle liegt bereits eine offene Anfrage von dir vor.', ...EPHEMERAL });
-    const logChannel = await interaction.guild.channels.fetch(panel.logChannelId).catch(() => null);
+    const roleSettings = panel.roleSettings?.[roleId] || {};
+    const logChannel = await interaction.guild.channels.fetch(roleSettings.logChannelId || panel.logChannelId).catch(() => null);
     if (!logChannel?.isTextBased() || !logChannel.send) return interaction.reply({ content: '❌ Der konfigurierte Log-Kanal ist nicht verfügbar.', ...EPHEMERAL });
     const reasonText = interaction.fields.getTextInputValue('reason').trim();
     if (reasonText.length < 10) return interaction.reply({ content: '❌ Bitte gib eine aussagekräftige Begründung mit mindestens 10 Zeichen an.', ...EPHEMERAL });
@@ -301,7 +303,8 @@ module.exports = async (interaction, client) => {
       logMessageId: logMessage.id,
       userId: interaction.user.id,
       roleId,
-      reviewerRoleId: panel.reviewerRoleId,
+      reviewerRoleId: panel.roleSettings?.[roleId]?.reviewerRoleIds?.[0] || panel.reviewerRoleId,
+      reviewerRoleIds: panel.roleSettings?.[roleId]?.reviewerRoleIds || [panel.reviewerRoleId],
       reason: reasonText,
       createdAt: new Date().toISOString()
     };
@@ -314,8 +317,9 @@ module.exports = async (interaction, client) => {
     const request = config.roleRequests?.pending?.[requestId];
     if (!request) return interaction.reply({ content: '❌ Diese Anfrage wurde bereits bearbeitet oder existiert nicht mehr.', ...EPHEMERAL });
     const reviewer = await interaction.guild.members.fetch(interaction.user.id);
-    if (!reviewer.roles.cache.has(request.reviewerRoleId)) {
-      return interaction.reply({ content: '❌ Nur die festgelegte Bearbeiter-Rolle darf diese Anfrage bearbeiten.', ...EPHEMERAL });
+    const allowedReviewerRoleIds = Array.isArray(request.reviewerRoleIds) && request.reviewerRoleIds.length ? request.reviewerRoleIds : [request.reviewerRoleId].filter(Boolean);
+    if (!allowedReviewerRoleIds.some(roleId => reviewer.roles.cache.has(roleId))) {
+      return interaction.reply({ content: '❌ Du besitzt keine der für diese Rollen-Anfrage freigegebenen Bearbeiter-Rollen.', ...EPHEMERAL });
     }
     const reasonText = interaction.fields.getTextInputValue('reason').trim();
     if (reasonText.length < 3) return interaction.reply({ content: '❌ Bitte gib eine Begründung mit mindestens 3 Zeichen an.', ...EPHEMERAL });
@@ -621,13 +625,11 @@ module.exports = async (interaction, client) => {
         return interaction.reply({ content: '❌ Im Kanal ' + targetChannel + ' fehlen dem Bot Rechte zum Ansehen, Schreiben oder Einbetten.', ...EPHEMERAL });
       }
     }
-
     const botMember = await interaction.guild.members.fetchMe();
     const eligibleRoles = interaction.guild.roles.cache
       .filter(role => !role.managed && role.id !== interaction.guild.id && botMember.roles.highest.comparePositionTo(role) > 0)
       .sort((a, b) => b.position - a.position);
     if (!eligibleRoles.size) return interaction.reply({ content: '❌ Es gibt keine Rollen, die der Bot vergeben kann. Prüfe die Rollen-Hierarchie.', ...EPHEMERAL });
-
     const title = (interaction.options.getString('titel') || 'Rollen anfragen').trim().slice(0, 200);
     const description = (interaction.options.getString('beschreibung') || 'Wähle eine Rolle aus der Liste und begründe deine Anfrage. Das zuständige Team prüft sie.').trim().slice(0, 3500);
     const roleList = [...eligibleRoles.values()];
@@ -635,86 +637,118 @@ module.exports = async (interaction, client) => {
     const pageCount = Math.ceil(roleList.length / pageSize);
     const selectedRoleIds = new Set();
     let page = 0;
-    let finished = false;
-
+    let setupStep = 'roles';
+    let roleConfigIndex = 0;
+    const roleSettings = {};
     const renderRolePicker = () => {
       const pageRoles = roleList.slice(page * pageSize, (page + 1) * pageSize);
-      const menu = new StringSelectMenuBuilder()
-        .setCustomId('bww_rr_setup_roles')
-        .setPlaceholder('Rollen auf dieser Seite auswählen …')
-        .setMinValues(0)
-        .setMaxValues(Math.max(1, pageRoles.length))
-        .addOptions(pageRoles.map(role => ({
-          label: role.name.slice(0, 100),
-          value: role.id,
-          description: ('Rolle für das Anfrage-Panel' + (selectedRoleIds.has(role.id) ? ' · ausgewählt' : '')).slice(0, 100),
-          default: selectedRoleIds.has(role.id)
-        })));
+      const menu = new StringSelectMenuBuilder().setCustomId('bww_rr_setup_roles').setPlaceholder('Rollen auf dieser Seite auswählen …')
+        .setMinValues(0).setMaxValues(Math.max(1, pageRoles.length))
+        .addOptions(pageRoles.map(role => ({ label: role.name.slice(0, 100), value: role.id, description: ('Rolle für das Anfrage-Panel' + (selectedRoleIds.has(role.id) ? ' · ausgewählt' : '')).slice(0, 100), default: selectedRoleIds.has(role.id) })));
       const navigation = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('bww_rr_setup_prev').setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
         new ButtonBuilder().setCustomId('bww_rr_setup_next').setLabel('Weiter').setStyle(ButtonStyle.Secondary).setDisabled(page >= pageCount - 1),
-        new ButtonBuilder().setCustomId('bww_rr_setup_finish').setLabel('Panel erstellen (' + selectedRoleIds.size + ')').setStyle(ButtonStyle.Success).setDisabled(selectedRoleIds.size === 0)
+        new ButtonBuilder().setCustomId('bww_rr_setup_finish').setLabel('Weiter zu Einstellungen (' + selectedRoleIds.size + ')').setStyle(ButtonStyle.Success).setDisabled(selectedRoleIds.size === 0)
       );
-      return {
-        content: '**Anfragbare Rollen auswählen**\nSeite **' + (page + 1) + '/' + pageCount + '** · **' + roleList.length + '** geeignete Rollen insgesamt · **' + selectedRoleIds.size + '** ausgewählt.\nWähle auf jeder Seite beliebig viele Rollen aus und wechsle anschließend zur nächsten Seite.',
-        components: [new ActionRowBuilder().addComponents(menu), navigation]
-      };
+      return { content: '**Anfragbare Rollen auswählen**\nSeite **' + (page + 1) + '/' + pageCount + '** · **' + roleList.length + '** geeignete Rollen insgesamt · **' + selectedRoleIds.size + '** ausgewählt.\nWähle auf jeder Seite beliebig viele Rollen aus und wechsle anschließend zur nächsten Seite.', components: [new ActionRowBuilder().addComponents(menu), navigation] };
     };
-
+    const selectedRoles = () => roleList.filter(role => selectedRoleIds.has(role.id));
+    const renderRoleSettings = () => {
+      const roles = selectedRoles();
+      const role = roles[roleConfigIndex];
+      const reviewerMenu = new RoleSelectMenuBuilder().setCustomId('bww_rr_setup_reviewers').setPlaceholder('Bearbeiter-Rollen für diese Anfrage auswählen').setMinValues(1).setMaxValues(25);
+      const channelMenu = new ChannelSelectMenuBuilder().setCustomId('bww_rr_setup_channel').setPlaceholder('Optional: eigenen Anfrage-Kanal auswählen').setMinValues(0).setMaxValues(1).setChannelTypes([0, 5]);
+      const controls = [new ActionRowBuilder().addComponents(reviewerMenu), new ActionRowBuilder().addComponents(channelMenu),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('bww_rr_setup_role_prev').setLabel('Vorherige Rolle').setStyle(ButtonStyle.Secondary).setDisabled(roleConfigIndex === 0),
+          new ButtonBuilder().setCustomId('bww_rr_setup_role_next').setLabel(roleConfigIndex === roles.length - 1 ? 'Panel veröffentlichen' : 'Nächste Rolle').setStyle(ButtonStyle.Success)
+        )];
+      const configured = roles.filter(item => roleSettings[item.id]?.reviewerRoleIds?.length).length;
+      return { content: '**Einstellungen pro Rolle**\nRolle **' + (roleConfigIndex + 1) + '/' + roles.length + ': ' + role.name + '**\nWähle mindestens eine Bearbeiter-Rolle. Der Zielkanal ist optional; ohne Auswahl wird ' + logChannel + ' verwendet.\nBereits eingerichtet: **' + configured + '/' + roles.length + '**', components: controls };
+    };
     await interaction.reply({ ...renderRolePicker(), ...EPHEMERAL });
     const setupMessage = await interaction.fetchReply();
-    const collector = setupMessage.createMessageComponentCollector({
-      time: 15 * 60 * 1000,
-      filter: component => component.user.id === interaction.user.id
-    });
-
+    const collector = setupMessage.createMessageComponentCollector({ time: 20 * 60 * 1000, filter: component => component.user.id === interaction.user.id });
+    let finished = false;
+    const publishPanel = async component => {
+      const roles = selectedRoles();
+      const missing = roles.filter(role => !roleSettings[role.id]?.reviewerRoleIds?.length);
+      if (missing.length) {
+        roleConfigIndex = roles.findIndex(role => role.id === missing[0].id);
+        await component.update(renderRoleSettings());
+        return;
+      }
+      const roleField = roles.slice(0, 12).map(role => '• ' + role.name).join('\n').slice(0, 1024);
+      const panelEmbed = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(description)
+        .addFields({ name: 'Verfügbare Rollen (' + roles.length + ')', value: roleField + (roles.length > 12 ? '\n… und weitere Rollen im Auswahlmenü.' : '') });
+      const panelData = { roleIds: roles.map(role => role.id) };
+      const sent = await channel.send({ embeds: [panelEmbed], components: [], allowedMentions: { parse: [] } });
+      panelData.guildRoles = Object.fromEntries(roles.map(role => [role.id, { name: role.name }]));
+      await sent.edit({ components: buildRoleRequestComponents(panelData, sent.id, 0) });
+      config.roleRequests = config.roleRequests || { panels: {}, pending: {} };
+      config.roleRequests.panels = config.roleRequests.panels || {};
+      const perRole = {};
+      for (const role of roles) perRole[role.id] = { reviewerRoleIds: roleSettings[role.id].reviewerRoleIds, logChannelId: roleSettings[role.id].logChannelId || logChannel.id };
+      config.roleRequests.panels[sent.id] = { channelId: channel.id, logChannelId: logChannel.id, reviewerRoleId: reviewerRole.id, roleIds: roles.map(role => role.id), roleSettings: perRole, title, description, createdBy: interaction.user.id, createdAt: new Date().toISOString() };
+      await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+      finished = true;
+      await component.update({ content: '✅ Rollen-Anfrage-Panel mit **' + roles.length + ' Rollen** wurde in ' + channel + ' veröffentlicht. Bearbeiter und optionale Zielkanäle wurden pro Rolle gespeichert.', components: [] });
+      collector.stop('completed');
+    };
     collector.on('collect', async component => {
       try {
-        if (component.customId === 'bww_rr_setup_roles') {
-          const pageRoles = roleList.slice(page * pageSize, (page + 1) * pageSize);
-          for (const role of pageRoles) selectedRoleIds.delete(role.id);
-          for (const roleId of component.values) selectedRoleIds.add(roleId);
-          await component.update(renderRolePicker());
-          return;
+        if (setupStep === 'roles') {
+          if (component.customId === 'bww_rr_setup_roles') {
+            const pageRoles = roleList.slice(page * pageSize, (page + 1) * pageSize);
+            for (const role of pageRoles) selectedRoleIds.delete(role.id);
+            for (const roleId of component.values) selectedRoleIds.add(roleId);
+            await component.update(renderRolePicker()); return;
+          }
+          if (component.customId === 'bww_rr_setup_prev' || component.customId === 'bww_rr_setup_next') {
+            page = Math.max(0, Math.min(pageCount - 1, page + (component.customId === 'bww_rr_setup_next' ? 1 : -1)));
+            await component.update(renderRolePicker()); return;
+          }
+          if (component.customId === 'bww_rr_setup_finish') {
+            if (!selectedRoleIds.size) return component.reply({ content: '❌ Wähle mindestens eine Rolle aus.', ...EPHEMERAL });
+            setupStep = 'settings'; roleConfigIndex = 0;
+            await component.update(renderRoleSettings()); return;
+          }
         }
-        if (component.customId === 'bww_rr_setup_prev' || component.customId === 'bww_rr_setup_next') {
-          page += component.customId === 'bww_rr_setup_next' ? 1 : -1;
-          page = Math.max(0, Math.min(pageCount - 1, page));
-          await component.update(renderRolePicker());
-          return;
-        }
-        if (component.customId === 'bww_rr_setup_finish') {
-          const roles = roleList.filter(role => selectedRoleIds.has(role.id));
-          if (!roles.length) return component.reply({ content: '❌ Wähle mindestens eine Rolle aus.', ...EPHEMERAL });
-          const roleField = roles.slice(0, 12).map(role => '• ' + role.name).join('\n').slice(0, 1024);
-          const panelEmbed = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(description)
-            .addFields({ name: 'Verfügbare Rollen (' + roles.length + ')', value: roleField + (roles.length > 12 ? '\n… und weitere Rollen im Auswahlmenü.' : '') });
-          const panelData = { roleIds: roles.map(role => role.id) };
-          const sent = await channel.send({ embeds: [panelEmbed], components: [], allowedMentions: { parse: [] } });
-          panelData.guildRoles = Object.fromEntries(roles.map(role => [role.id, { name: role.name }]));
-          await sent.edit({ components: buildRoleRequestComponents(panelData, sent.id, 0) });
-          config.roleRequests = config.roleRequests || { panels: {}, pending: {} };
-          config.roleRequests.panels = config.roleRequests.panels || {};
-          config.roleRequests.panels[sent.id] = {
-            channelId: channel.id,
-            logChannelId: logChannel.id,
-            reviewerRoleId: reviewerRole.id,
-            roleIds: roles.map(role => role.id),
-            title,
-            description,
-            createdBy: interaction.user.id,
-            createdAt: new Date().toISOString()
-          };
-          await saveGuildSettings(interaction.guildId, config, interaction.user.id);
-          finished = true;
-          await component.update({ content: '✅ Rollen-Anfrage-Panel mit **' + roles.length + ' Rollen** wurde in ' + channel + ' veröffentlicht. Anfragen gehen an ' + logChannel + '; bearbeiten darf ' + reviewerRole + '.', components: [] });
-          collector.stop('completed');
+        if (setupStep === 'settings') {
+          const role = selectedRoles()[roleConfigIndex];
+          if (component.customId === 'bww_rr_setup_reviewers') {
+            const reviewerRoleIds = component.values.filter(roleId => roleId !== interaction.guild.id);
+            if (!reviewerRoleIds.length) return component.reply({ content: '❌ @everyone kann nicht als Bearbeiter-Rolle verwendet werden.', ...EPHEMERAL });
+            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), reviewerRoleIds };
+            await component.deferUpdate(); return;
+          }
+          if (component.customId === 'bww_rr_setup_channel') {
+            const selectedChannelId = component.values[0] || null;
+            if (selectedChannelId) {
+              const selectedChannel = await interaction.guild.channels.fetch(selectedChannelId).catch(() => null);
+              const permissions = selectedChannel?.permissionsFor(botMember);
+              if (!selectedChannel?.isTextBased() || !selectedChannel.send || !permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+                return component.reply({ content: '❌ Im ausgewählten Kanal fehlen dem Bot Rechte zum Ansehen, Schreiben oder Einbetten.', ...EPHEMERAL });
+              }
+            }
+            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), logChannelId: selectedChannelId };
+            await component.deferUpdate(); return;
+          }
+          if (component.customId === 'bww_rr_setup_role_prev' || component.customId === 'bww_rr_setup_role_next') {
+            const roles = selectedRoles();
+            if (!roleSettings[role.id]?.reviewerRoleIds?.length) return component.reply({ content: '❌ Wähle mindestens eine Bearbeiter-Rolle für **' + role.name + '** aus.', ...EPHEMERAL });
+            if (component.customId === 'bww_rr_setup_role_prev') {
+              roleConfigIndex = Math.max(0, roleConfigIndex - 1); await component.update(renderRoleSettings()); return;
+            }
+            if (roleConfigIndex < roles.length - 1) {
+              roleConfigIndex++; await component.update(renderRoleSettings()); return;
+            }
+            await publishPanel(component); return;
+          }
         }
       } catch (error) {
         console.error('[BWW Role Requests] Panel-Erstellung fehlgeschlagen:', error.stack || error.message);
-        if (!component.replied && !component.deferred) {
-          await component.reply({ content: '❌ Das Rollen-Anfrage-Panel konnte nicht erstellt werden: ' + String(error.message || error).slice(0, 300), ...EPHEMERAL }).catch(() => {});
-        }
+        if (!component.replied && !component.deferred) await component.reply({ content: '❌ Das Rollen-Anfrage-Panel konnte nicht erstellt werden: ' + String(error.message || error).slice(0, 300), ...EPHEMERAL }).catch(() => {});
       }
     });
     collector.on('end', async () => {
