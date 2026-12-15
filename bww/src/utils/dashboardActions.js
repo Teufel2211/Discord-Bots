@@ -64,17 +64,43 @@ async function processAction(client, action) {
       return;
     case 'role_request_panel_sync': {
       const current=await getGuildSettings(guild.id);current.roleRequests=current.roleRequests||{panels:{},pending:{}};current.roleRequests.panels=current.roleRequests.panels||{};
-      const id=String(p.panel_id||'')||crypto.randomBytes(8).toString('hex'),existing=current.roleRequests.panels[id];
-      if(p.operation==='delete'){if(!existing)throw new Error('Panel nicht gefunden.');const ch=await guild.channels.fetch(existing.channelId).catch(()=>null);const msg=ch?.messages&&existing.messageId?await ch.messages.fetch(existing.messageId).catch(()=>null):null;if(msg)await msg.delete();delete current.roleRequests.panels[id];await saveGuildSettings(guild.id,current,action.created_by);return;}
+      const requestedId=String(p.panel_id||''),existing=requestedId?current.roleRequests.panels[requestedId]:null;
+      if(p.operation==='delete'){
+        if(!existing)throw new Error('Panel nicht gefunden.');
+        const oldChannel=await guild.channels.fetch(existing.channelId).catch(()=>null);
+        const oldMessage=oldChannel?.messages&&existing.messageId?await oldChannel.messages.fetch(existing.messageId).catch(()=>null):null;
+        if(oldMessage)await oldMessage.delete();
+        delete current.roleRequests.panels[requestedId];await saveGuildSettings(guild.id,current,action.created_by);return;
+      }
       const roleIds=[...new Set((p.role_ids||[]).map(String))];if(!roleIds.length||roleIds.length>250)throw new Error('Ungültige Anzahl anfragbarer Rollen.');
-      const roleSettings={},guildRoles={};
-      for(const rid of roleIds){const role=guild.roles.cache.get(rid)||await guild.roles.fetch(rid).catch(()=>null);if(!role||role.managed||role.id===guild.id)throw new Error('Eine anfragbare Rolle ist ungültig.');guildRoles[rid]={name:role.name};const cfg=p.role_settings?.[rid]||{},reviewerRoleIds=[...new Set((cfg.reviewerRoleIds||[]).map(String))];if(!reviewerRoleIds.length||reviewerRoleIds.some(x=>!guild.roles.cache.has(x)))throw new Error('Bearbeiterrollen fehlen für '+role.name+'.');const ch=await guild.channels.fetch(String(cfg.logChannelId||p.log_channel_id)).catch(()=>null);if(!ch?.isTextBased()||!ch.send)throw new Error('Ein Zielkanal ist nicht verfügbar.');roleSettings[rid]={reviewerRoleIds,logChannelId:ch.id};}
-      const target=await guild.channels.fetch(String(p.channel_id||existing?.channelId||'')).catch(()=>null),fallback=await guild.channels.fetch(String(p.log_channel_id||'')).catch(()=>null);if(!target?.isTextBased()||!target.send||!fallback?.isTextBased()||!fallback.send)throw new Error('Panel- oder Standard-Logkanal nicht verfügbar.');
-      const panel={channelId:target.id,logChannelId:fallback.id,reviewerRoleId:roleSettings[roleIds[0]].reviewerRoleIds[0],roleIds,roleSettings,title:String(p.title||'Rollen anfragen').slice(0,200),description:String(p.description||'').slice(0,3500),guildRoles,createdBy:existing?.createdBy||action.created_by,createdAt:existing?.createdAt||new Date().toISOString()};
-      const makeRows=(page=0)=>{const count=Math.max(1,Math.ceil(roleIds.length/25)),safe=Math.max(0,Math.min(count-1,page)),menu=new StringSelectMenuBuilder().setCustomId('bww_rr_select_'+id).setPlaceholder('Gewünschte Rolle auswählen …').setMinValues(1).setMaxValues(1).addOptions(roleIds.slice(safe*25,(safe+1)*25).map(rid=>({label:guildRoles[rid].name.slice(0,100),value:rid})));const rows=[new ActionRowBuilder().addComponents(menu)];if(count>1)rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('bww_rr_page_'+id+'_'+(safe-1)).setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(safe===0),new ButtonBuilder().setCustomId('bww_rr_page_'+id+'_'+(safe+1)).setLabel('Weiter').setStyle(ButtonStyle.Secondary).setDisabled(safe>=count-1)));return rows;};
+      const botMember=await guild.members.fetchMe(),roleSettings={},guildRoles={};
+      for(const rid of roleIds){
+        const role=guild.roles.cache.get(rid)||await guild.roles.fetch(rid).catch(()=>null);
+        if(!role||role.managed||role.id===guild.id||botMember.roles.highest.comparePositionTo(role)<=0)throw new Error('Eine anfragbare Rolle ist ungültig oder steht über der Bot-Rolle.');
+        guildRoles[rid]={name:role.name};const cfg=p.role_settings?.[rid]||{},reviewerRoleIds=[...new Set((cfg.reviewerRoleIds||[]).map(String))];
+        if(!reviewerRoleIds.length||reviewerRoleIds.some(x=>!guild.roles.cache.has(x)||x===guild.id))throw new Error('Bearbeiterrollen fehlen für '+role.name+'.');
+        const logChannel=await guild.channels.fetch(String(cfg.logChannelId||p.log_channel_id)).catch(()=>null);
+        if(!logChannel?.isTextBased()||!logChannel.send||!logChannel.permissionsFor(botMember)?.has(['ViewChannel','SendMessages','EmbedLinks']))throw new Error('Ein Zielkanal ist nicht verfügbar oder dem Bot fehlen Rechte.');
+        roleSettings[rid]={reviewerRoleIds,logChannelId:logChannel.id};
+      }
+      const target=await guild.channels.fetch(String(p.channel_id||existing?.channelId||'')).catch(()=>null),fallback=await guild.channels.fetch(String(p.log_channel_id||'')).catch(()=>null);
+      if(!target?.isTextBased()||!target.send||!fallback?.isTextBased()||!fallback.send||![target,fallback].every(ch=>ch.permissionsFor(botMember)?.has(['ViewChannel','SendMessages','EmbedLinks'])))throw new Error('Panel- oder Standard-Logkanal nicht verfügbar oder dem Bot fehlen Rechte.');
+      let id=requestedId,message=null;
+      if(p.operation==='update'){
+        if(!existing)throw new Error('Panel nicht gefunden.');
+        const oldChannel=await guild.channels.fetch(existing.channelId).catch(()=>null);
+        message=oldChannel?.messages&&existing.messageId?await oldChannel.messages.fetch(existing.messageId).catch(()=>null):null;
+        if(!message)throw new Error('Panel-Nachricht nicht gefunden.');
+        if(oldChannel.id!==target.id){await message.delete();message=null;}
+      }else if(p.operation!=='create')throw new Error('Unbekannte Panel-Aktion.');
+      const panel={channelId:target.id,logChannelId:fallback.id,roleIds,roleSettings,title:String(p.title||'Rollen anfragen').slice(0,200),description:String(p.description||'').slice(0,3500),guildRoles,createdBy:existing?.createdBy||action.created_by,createdAt:existing?.createdAt||new Date().toISOString()};
       const embed=new EmbedBuilder().setColor(0x5865F2).setTitle(panel.title).setDescription(panel.description||'Wähle eine Rolle aus der Liste und begründe deine Anfrage.').addFields({name:'Verfügbare Rollen ('+roleIds.length+')',value:roleIds.slice(0,12).map(rid=>'• '+guildRoles[rid].name).join('\n')+(roleIds.length>12?'\n… weitere Rollen im Auswahlmenü.':'')});
-      let message;if(p.operation==='update'){if(!existing)throw new Error('Panel nicht gefunden.');const old=await guild.channels.fetch(existing.channelId).catch(()=>null);message=old?.messages&&existing.messageId?await old.messages.fetch(existing.messageId).catch(()=>null):null;if(!message)throw new Error('Panel-Nachricht nicht gefunden.');if(old.id!==target.id){await message.delete();message=await target.send({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});}else await message.edit({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});}else message=await target.send({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});
-      panel.messageId=message.id;current.roleRequests.panels[id]=panel;await saveGuildSettings(guild.id,current,action.created_by);return;
+      if(!message){message=await target.send({embeds:[embed],components:[],allowedMentions:{parse:[]}});id=message.id;}
+      const makeRows=(page=0)=>{const count=Math.max(1,Math.ceil(roleIds.length/25)),safe=Math.max(0,Math.min(count-1,page)),menu=new StringSelectMenuBuilder().setCustomId('bww_rr_select_'+id).setPlaceholder('Gewünschte Rolle auswählen …').setMinValues(1).setMaxValues(1).addOptions(roleIds.slice(safe*25,(safe+1)*25).map(rid=>({label:guildRoles[rid].name.slice(0,100),value:rid})));const rows=[new ActionRowBuilder().addComponents(menu)];if(count>1)rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('bww_rr_page_'+id+'_'+(safe-1)).setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(safe===0),new ButtonBuilder().setCustomId('bww_rr_page_'+id+'_'+(safe+1)).setLabel('Weiter').setStyle(ButtonStyle.Secondary).setDisabled(safe>=count-1)));return rows;};
+      await message.edit({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});
+      panel.messageId=message.id;
+      if(requestedId&&requestedId!==id)delete current.roleRequests.panels[requestedId];
+      current.roleRequests.panels[id]=panel;await saveGuildSettings(guild.id,current,action.created_by);return;
     }
     case 'giveaway_create': {
       const channelId = String(p.channel_id || '');
