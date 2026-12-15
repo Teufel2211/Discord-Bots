@@ -64,7 +64,7 @@ function page(title, body, user) {
     ['PERSONAL', [['personalakten','02','Personalakten'],['einheiten','03','Einheiten']]],
     ['SICHERHEIT', [['raid','04','Raid Protection']]],
     ['KOMMUNIKATION', [['dm','05','DM-Zentrale'],['embeds','06','Embed Studio']]],
-    ['COMMUNITY', [['giveaways','07','Giveaways']]],
+    ['COMMUNITY', [['giveaways','07','Giveaways'],['rollen-anfragen','08','Rollen-Anfragen']]],
     ['SYSTEM', [['einstellungen','08','Einstellungen'],['protokoll','09','Aktivitätsprotokoll']]]
   ];
   const allLinks = groups.flatMap(([,items]) => items);
@@ -898,6 +898,40 @@ async function queueGiveawayControl(req,res,action,allowedStatus) {
 app.post('/giveaways/end',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_end','active'));
 app.post('/giveaways/reroll',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_reroll','ended'));
 app.post('/giveaways/delete',requireSession,async(req,res)=>queueGiveawayControl(req,res,'giveaway_delete',null));
+
+
+app.get('/rollen-anfragen',requireSession,async(req,res)=>{
+ const settings=await getSettings(req.dashboardSession.guild_id),panels=settings.roleRequests?.panels||{};
+ let resources={channels:[],roles:[]},error='';try{resources=await getDiscordGuildResources(req.dashboardSession)}catch(e){error=e.message}
+ const editor=(id,p={})=>{
+  const selected=p.roleIds||[];
+  const rows=resources.roles.map(r=>{const cfg=p.roleSettings?.[r.id]||{},reviewers=cfg.reviewerRoleIds||[];
+   return '<div class="role-request-config-row"><label class="settings-role-option"><input type="checkbox" name="role_ids" value="'+escapeHtml(r.id)+'" '+(selected.includes(r.id)?'checked':'')+'><span>'+escapeHtml(r.name)+'</span></label><label class="field"><span>Bearbeiterrollen (Mehrfachauswahl)</span><select name="reviewers_'+escapeHtml(r.id)+'" multiple size="3">'+resources.roles.map(x=>'<option value="'+escapeHtml(x.id)+'" '+(reviewers.includes(x.id)?'selected':'')+'>'+escapeHtml(x.name)+'</option>').join('')+'</select></label><label class="field"><span>Eigener Ziel-/Log-Kanal (optional)</span><select name="channel_'+escapeHtml(r.id)+'"><option value="">Standardkanal verwenden</option>'+resources.channels.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(String(cfg.logChannelId||'')===String(c.id)?'selected':'')+'>#'+escapeHtml(c.name)+'</option>').join('')+'</select></label></div>';
+  }).join('');
+  return '<form method="post" action="/rollen-anfragen/save" class="form-grid role-request-editor"><input type="hidden" name="panel_id" value="'+escapeHtml(id)+'"><div class="form-grid"><label class="field"><span>Panel-Titel</span><input name="title" maxlength="200" required value="'+escapeHtml(p.title||'Rollen anfragen')+'"></label><label class="field"><span>Beschreibung</span><textarea name="description" rows="3" maxlength="3500">'+escapeHtml(p.description||'Wähle eine Rolle aus der Liste und begründe deine Anfrage. Das zuständige Team prüft sie.')+'</textarea></label><label class="field"><span>Panel-Kanal</span><select name="channel_id" required><option value="">Kanal auswählen</option>'+resources.channels.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(String(p.channelId||'')===String(c.id)?'selected':'')+'>#'+escapeHtml(c.name)+'</option>').join('')+'</select></label><label class="field"><span>Standard-Logkanal</span><select name="log_channel_id" required>'+resources.channels.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(String(p.logChannelId||'')===String(c.id)?'selected':'')+'>#'+escapeHtml(c.name)+'</option>').join('')+'</select></label></div><h3>Verfügbare Rollen und Zuständigkeiten</h3><p class="muted">Wähle die anfragbaren Rollen. Für jede ausgewählte Rolle mindestens eine Bearbeiterrolle festlegen. Der eigene Zielkanal ist optional. Mehrfachauswahl mit Strg.</p><div class="role-request-config-list">'+rows+'</div>'+button(id?'Panel speichern':'Panel erstellen')+'</form>';
+ };
+ const existing=Object.entries(panels).map(([id,p])=>card('Panel · '+id,'<div class="role-request-panel-meta"><span>'+escapeHtml(resources.channels.find(c=>c.id===p.channelId)?.name||p.channelId||'Kanal unbekannt')+'</span><span>'+(p.roleIds||[]).length+' Rollen</span></div>'+editor(id,p)+'<form method="post" action="/rollen-anfragen/delete" onsubmit="return confirm(\\'Panel und Discord-Nachricht löschen?\\')"><input type="hidden" name="panel_id" value="'+escapeHtml(id)+'">'+button('Panel löschen','danger')+'</form>')).join('');
+ const body=(error?alertBox('Discord-Ressourcen konnten nicht geladen werden: '+error,'error'):'')+card('Neues Rollen-Anfrage-Panel',editor('',{}))+(existing||card('Gespeicherte Panels','<p class="muted">Noch keine Panels vorhanden.</p>'));
+ res.send(page('Rollen-Anfragen',body,req.dashboardSession));
+});
+app.post('/rollen-anfragen/save',requireSession,async(req,res)=>{
+ const panelId=String(req.body.panel_id||'').trim(),title=String(req.body.title||'').trim().slice(0,200),description=String(req.body.description||'').trim().slice(0,3500),channelId=String(req.body.channel_id||''),logChannelId=String(req.body.log_channel_id||'');
+ const roleIds=[...new Set((Array.isArray(req.body.role_ids)?req.body.role_ids:[req.body.role_ids]).filter(Boolean).map(String))];
+ if(!title||!channelId||!logChannelId||!roleIds.length)return res.status(400).send('Titel, Panel-Kanal, Standard-Logkanal und mindestens eine Rolle sind erforderlich.');
+ let resources;try{resources=await getDiscordGuildResources(req.dashboardSession)}catch(e){return res.status(503).send('Discord-Ressourcen nicht erreichbar: '+escapeHtml(e.message))}
+ const channelSet=new Set(resources.channels.map(x=>String(x.id))),roleSet=new Set(resources.roles.map(x=>String(x.id)));
+ if(!channelSet.has(channelId)||!channelSet.has(logChannelId)||roleIds.length>250||roleIds.some(x=>!roleSet.has(x)))return res.status(400).send('Ungültige Kanal- oder Rollenauswahl (maximal 250 Rollen).');
+ const roleSettings={};
+ for(const rid of roleIds){const raw=req.body['reviewers_'+rid],reviewerRoleIds=[...new Set((Array.isArray(raw)?raw:[raw]).filter(Boolean).map(String))],own=String(req.body['channel_'+rid]||'');if(!reviewerRoleIds.length||reviewerRoleIds.some(x=>!roleSet.has(x)))return res.status(400).send('Für jede ausgewählte Rolle mindestens eine gültige Bearbeiterrolle wählen.');if(own&&!channelSet.has(own))return res.status(400).send('Ungültiger Zielkanal.');roleSettings[rid]={reviewerRoleIds,logChannelId:own||logChannelId};}
+ if(panelId&&!/^[a-f0-9]{8,32}$/i.test(panelId))return res.status(400).send('Ungültige Panel-ID.');
+ await queueAction(req,'role_request_panel_sync',{operation:panelId?'update':'create',panel_id:panelId,title,description,channel_id:channelId,log_channel_id:logChannelId,role_ids:roleIds,role_settings:roleSettings});
+ res.redirect('/rollen-anfragen');
+});
+app.post('/rollen-anfragen/delete',requireSession,async(req,res)=>{
+ const id=String(req.body.panel_id||'');if(!/^[a-f0-9]{8,32}$/i.test(id))return res.status(400).send('Ungültige Panel-ID.');
+ const settings=await getSettings(req.dashboardSession.guild_id);if(!settings.roleRequests?.panels?.[id])return res.status(404).send('Panel nicht gefunden.');
+ await queueAction(req,'role_request_panel_sync',{operation:'delete',panel_id:id});res.redirect('/rollen-anfragen');
+});
 
 app.get('/einstellungen',requireSession,async(req,res)=>{
   const settings=await getSettings(req.dashboardSession.guild_id);

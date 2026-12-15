@@ -6,6 +6,8 @@ const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
 const { startGiveaway, loadGiveaways, finalizeGiveaway, rerollGiveaway, deleteGiveaway } = require('./giveaway');
+const { EmbedBuilder, StringSelectMenuBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { getGuildSettings, saveGuildSettings } = require('./database');
 
 function hashCode(value) { return crypto.createHash('sha256').update(String(value)).digest('hex'); }
 async function issueDashboardCode(guildId, userId) {
@@ -60,6 +62,20 @@ async function processAction(client, action) {
     case 'unit_roster_refresh':
       await refreshUnitRoster(guild);
       return;
+    case 'role_request_panel_sync': {
+      const current=await getGuildSettings(guild.id);current.roleRequests=current.roleRequests||{panels:{},pending:{}};current.roleRequests.panels=current.roleRequests.panels||{};
+      const id=String(p.panel_id||'')||crypto.randomBytes(8).toString('hex'),existing=current.roleRequests.panels[id];
+      if(p.operation==='delete'){if(!existing)throw new Error('Panel nicht gefunden.');const ch=await guild.channels.fetch(existing.channelId).catch(()=>null);const msg=ch?.messages&&existing.messageId?await ch.messages.fetch(existing.messageId).catch(()=>null):null;if(msg)await msg.delete();delete current.roleRequests.panels[id];await saveGuildSettings(guild.id,current,action.created_by);return;}
+      const roleIds=[...new Set((p.role_ids||[]).map(String))];if(!roleIds.length||roleIds.length>250)throw new Error('Ungültige Anzahl anfragbarer Rollen.');
+      const roleSettings={},guildRoles={};
+      for(const rid of roleIds){const role=guild.roles.cache.get(rid)||await guild.roles.fetch(rid).catch(()=>null);if(!role||role.managed||role.id===guild.id)throw new Error('Eine anfragbare Rolle ist ungültig.');guildRoles[rid]={name:role.name};const cfg=p.role_settings?.[rid]||{},reviewerRoleIds=[...new Set((cfg.reviewerRoleIds||[]).map(String))];if(!reviewerRoleIds.length||reviewerRoleIds.some(x=>!guild.roles.cache.has(x)))throw new Error('Bearbeiterrollen fehlen für '+role.name+'.');const ch=await guild.channels.fetch(String(cfg.logChannelId||p.log_channel_id)).catch(()=>null);if(!ch?.isTextBased()||!ch.send)throw new Error('Ein Zielkanal ist nicht verfügbar.');roleSettings[rid]={reviewerRoleIds,logChannelId:ch.id};}
+      const target=await guild.channels.fetch(String(p.channel_id||existing?.channelId||'')).catch(()=>null),fallback=await guild.channels.fetch(String(p.log_channel_id||'')).catch(()=>null);if(!target?.isTextBased()||!target.send||!fallback?.isTextBased()||!fallback.send)throw new Error('Panel- oder Standard-Logkanal nicht verfügbar.');
+      const panel={channelId:target.id,logChannelId:fallback.id,reviewerRoleId:roleSettings[roleIds[0]].reviewerRoleIds[0],roleIds,roleSettings,title:String(p.title||'Rollen anfragen').slice(0,200),description:String(p.description||'').slice(0,3500),guildRoles,createdBy:existing?.createdBy||action.created_by,createdAt:existing?.createdAt||new Date().toISOString()};
+      const makeRows=()=>{const count=Math.max(1,Math.ceil(roleIds.length/25)),menu=new StringSelectMenuBuilder().setCustomId('bww_rr_select_'+id).setPlaceholder('Gewünschte Rolle auswählen …').setMinValues(1).setMaxValues(1).addOptions(roleIds.slice(0,25).map(rid=>({label:guildRoles[rid].name.slice(0,100),value:rid})));const rows=[new ActionRowBuilder().addComponents(menu)];if(count>1)rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('bww_rr_page_'+id+'_0').setLabel('Weitere Rollen · Seite 1/'+count).setStyle(ButtonStyle.Secondary)));return rows;};
+      const embed=new EmbedBuilder().setColor(0x5865F2).setTitle(panel.title).setDescription(panel.description||'Wähle eine Rolle aus der Liste und begründe deine Anfrage.').addFields({name:'Verfügbare Rollen ('+roleIds.length+')',value:roleIds.slice(0,12).map(rid=>'• '+guildRoles[rid].name).join('\n')+(roleIds.length>12?'\n… weitere Rollen im Auswahlmenü.':'')});
+      let message;if(p.operation==='update'){if(!existing)throw new Error('Panel nicht gefunden.');const old=await guild.channels.fetch(existing.channelId).catch(()=>null);message=old?.messages&&existing.messageId?await old.messages.fetch(existing.messageId).catch(()=>null):null;if(!message)throw new Error('Panel-Nachricht nicht gefunden.');if(old.id!==target.id){await message.delete();message=await target.send({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});}else await message.edit({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});}else message=await target.send({embeds:[embed],components:makeRows(),allowedMentions:{parse:[]}});
+      panel.messageId=message.id;current.roleRequests.panels[id]=panel;await saveGuildSettings(guild.id,current,action.created_by);return;
+    }
     case 'giveaway_create': {
       const channelId = String(p.channel_id || '');
       const channel = await guild.channels.fetch(channelId);
