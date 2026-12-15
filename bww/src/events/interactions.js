@@ -717,11 +717,21 @@ module.exports = async (interaction, client) => {
         if (setupStep === 'settings') {
           const role = selectedRoles()[roleConfigIndex];
           if (component.customId === 'bww_rr_setup_reviewers') {
-            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), reviewerRoleIds: component.values };
+            const reviewerRoleIds = component.values.filter(roleId => roleId !== interaction.guild.id);
+            if (!reviewerRoleIds.length) return component.reply({ content: '❌ @everyone kann nicht als Bearbeiter-Rolle verwendet werden.', ...EPHEMERAL });
+            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), reviewerRoleIds };
             await component.deferUpdate(); return;
           }
           if (component.customId === 'bww_rr_setup_channel') {
-            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), logChannelId: component.values[0] || null };
+            const selectedChannelId = component.values[0] || null;
+            if (selectedChannelId) {
+              const selectedChannel = await interaction.guild.channels.fetch(selectedChannelId).catch(() => null);
+              const permissions = selectedChannel?.permissionsFor(botMember);
+              if (!selectedChannel?.isTextBased() || !selectedChannel.send || !permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+                return component.reply({ content: '❌ Im ausgewählten Kanal fehlen dem Bot Rechte zum Ansehen, Schreiben oder Einbetten.', ...EPHEMERAL });
+              }
+            }
+            roleSettings[role.id] = { ...(roleSettings[role.id] || {}), logChannelId: selectedChannelId };
             await component.deferUpdate(); return;
           }
           if (component.customId === 'bww_rr_setup_role_prev' || component.customId === 'bww_rr_setup_role_next') {
