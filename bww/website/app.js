@@ -24,7 +24,7 @@ const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || '';
 const COOKIE = 'bww_dashboard_session';
 const SESSION_DAYS = 7;
-const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh', 'giveaway_create', 'giveaway_end', 'giveaway_reroll', 'giveaway_delete']);
+const ACTIONS = new Set(['send_message', 'embed_send', 'embed_edit', 'embed_delete', 'raid_lockdown', 'raid_restore', 'dm_send', 'dm_thread', 'unit_roster_refresh', 'giveaway_create', 'giveaway_end', 'giveaway_reroll', 'giveaway_delete', 'role_request_panel_sync']);
 const loginAttempts = new Map();
 
 function escapeHtml(value) {
