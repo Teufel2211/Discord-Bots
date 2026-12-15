@@ -140,7 +140,7 @@ const commands = [
   ]},
 
   { name: 'giveaway-protokoll', description: 'Zeigt das Protokoll eines Giveaways.', options: [{ name: 'id', description: 'Giveaway-ID aus der Startmeldung', type: 3, required: true }]},
-  { name: 'rollen-anfrage-panel', description: 'Erstellt ein Rollen-Anfrage-Panel mit mehrseitiger Rollenauswahl.', options: [
+  { name: 'rollen-anfrage-panel', description: 'Erstellt ein Rollen-Anfrage-Panel mit Bearbeitern und optionalen Zielkanälen pro Rolle.', options: [
     { name: 'kanal', description: 'Kanal, in dem das Anfrage-Panel erscheinen soll', type: 7, required: true, channel_types: [0, 5] },
     { name: 'logkanal', description: 'Privater Kanal für eingehende Anfragen', type: 7, required: true, channel_types: [0, 5] },
     { name: 'bearbeiterrolle', description: 'Rolle, die Anfragen annehmen oder ablehnen darf', type: 8, required: true },
