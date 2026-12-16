@@ -22,7 +22,6 @@ const { commands } = require('./commands');
 const welcome = require('./events/welcome');
 const { embedV2 } = require('./utils/embeds');
 const interactions = require('./events/interactions');
-const { startGiveawayLoop } = require('./utils/giveaway');
 const { startRecurringMessageLoop } = require('./utils/recurring');
 const { startScheduledEmbedLoop } = require('./utils/scheduledEmbeds');
 const { updateStatusMessage, ensureStatusMessage, formatUptime } = require('./utils/status');
@@ -151,7 +150,6 @@ client.once(Events.ClientReady, async (bot) => {
     console.log(`BWW Bot online als ${bot.user.tag} (Commands nicht aktualisiert)`);
   }
 
-  startGiveawayLoop(client);
   startRecurringMessageLoop(client);
   startScheduledEmbedLoop(client);
   const syncDashboardStatus = () => syncBotStatus(client, 'online').catch((err) => console.error('[BWW Dashboard] Status-Sync fehlgeschlagen:', err.message));
