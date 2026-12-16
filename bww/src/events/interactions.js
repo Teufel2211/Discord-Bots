@@ -81,7 +81,7 @@ module.exports = async (interaction, client) => {
       const prize = interaction.fields.getTextInputValue('prize').trim();
       const durationText = interaction.fields.getTextInputValue('duration').trim().toLowerCase();
       const winners = Number(interaction.fields.getTextInputValue('winners'));
-      const durationMatch = durationText.match(/^(\\d+)\\s*(s|m|min|h|d|w)?$/);
+      const durationMatch = durationText.match(/^(\d+)\s*(s|m|min|h|d|w)?$/);
       if (!durationMatch) return interaction.reply({ content: '❌ Ungültige Laufzeit. Beispiele: 30m, 2h, 3d.', ...EPHEMERAL });
       const unitMs = { s:1000, m:60000, min:60000, h:3600000, d:86400000, w:604800000 };
       const durationMs = Number(durationMatch[1]) * unitMs[durationMatch[2] || 's'];
