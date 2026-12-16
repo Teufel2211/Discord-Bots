@@ -31,8 +31,7 @@ function giveawayContainer(g) {
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`bww_giveaway_join_${g.id}`).setLabel('🎉 Teilnehmen').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`bww_giveaway_leave_${g.id}`).setLabel('❌ Verlassen').setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`bww_giveaway_end_${g.id}`).setLabel('⏹️ Beenden').setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId(`bww_giveaway_leave_${g.id}`).setLabel('❌ Verlassen').setStyle(ButtonStyle.Danger)
     );
     container.addActionRowComponents(row);
     return container;
@@ -52,9 +51,6 @@ function giveawayContainer(g) {
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
   container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# <t:${endedTimestamp}:F>`));
-  container.addActionRowComponents(new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`bww_giveaway_reroll_${g.id}`).setLabel('🔁 Neu ziehen').setStyle(ButtonStyle.Primary)
-  ));
   return container;
 }
 function giveawayMessage(g) { return giveawayContainer(g); }
