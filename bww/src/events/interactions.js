@@ -20,6 +20,37 @@ const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL_V2 = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
 
+
+function buildCommandHelpPage(page = 0) {
+  const entries = [];
+  for (const command of commands) {
+    const subcommands = (command.options || []).filter(option => option.type === 1);
+    if (subcommands.length) {
+      for (const subcommand of subcommands) {
+        entries.push({ name: '/' + command.name + ' ' + subcommand.name, description: subcommand.description || command.description || 'Keine Beschreibung vorhanden.' });
+      }
+    } else {
+      entries.push({ name: '/' + command.name, description: command.description || 'Keine Beschreibung vorhanden.' });
+    }
+  }
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize));
+  const safePage = Math.max(0, Math.min(pageCount - 1, page));
+  const lines = entries.slice(safePage * pageSize, (safePage + 1) * pageSize)
+    .map(entry => '**' + entry.name + '**\n' + entry.description);
+  const components = [];
+  if (pageCount > 1) {
+    components.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('bww_help_commands_' + (safePage - 1)).setLabel('Zurück').setStyle(ButtonStyle.Secondary).setDisabled(safePage === 0),
+      new ButtonBuilder().setCustomId('bww_help_commands_' + (safePage + 1)).setLabel('Weiter').setStyle(ButtonStyle.Primary).setDisabled(safePage >= pageCount - 1)
+    ));
+  }
+  return {
+    content: '## BWW – Command-Übersicht\nAlle verfügbaren Befehle mit Kurzbeschreibung.\n\n' + lines.join('\n\n') + '\n\nSeite **' + (safePage + 1) + '/' + pageCount + '** · **' + entries.length + '** Befehle',
+    components
+  };
+}
+
 function selfRoleIsAssignable(role, botMember) {
   if (!role || role.managed || role.id === role.guild.id) return false;
   if (!botMember || botMember.roles.highest.comparePositionTo(role) <= 0) return false;
@@ -358,8 +389,18 @@ module.exports = async (interaction, client) => {
     await saveGuildSettings(interaction.guildId, config, interaction.user.id);
     return interaction.reply({ content: '✅ Anfrage wurde ' + (decision === 'accept' ? 'angenommen' : 'abgelehnt') + '. Die Entscheidung wurde protokolliert.', ...EPHEMERAL });
   }
+  if (interaction.isButton() && interaction.customId.startsWith('bww_help_commands_')) {
+    const page = Number(interaction.customId.slice('bww_help_commands_'.length));
+    if (!Number.isInteger(page) || page < 0) return interaction.reply({ content: '❌ Ungültige Hilfeseite.', ...EPHEMERAL });
+    return interaction.update(buildCommandHelpPage(page));
+  }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'help') {
+    if (interaction.options.getSubcommand() === 'commands') {
+      return interaction.reply({ ...buildCommandHelpPage(0), ...EPHEMERAL });
+    }
+  }
   if (command === 'honeypot') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen den Honeypot einrichten.', ...EPHEMERAL });
     const channel = interaction.options.getChannel('kanal', true);
