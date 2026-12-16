@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   permissions: {},
   logs: { botChannelId: '', commandChannelId: '', commandCatalogHash: '' },
   raidProtection: { enabled: false, joinThreshold: 6, windowSeconds: 12, minAccountAgeDays: 0, autoLockdown: true },
+  honeypot: { enabled: false, channelId: '', counterMessageId: '', warningMessageId: '', totalSoftbans: 0 },
   unitRoster: { channelId: '', messageId: '' },
   selfRoles: { panels: {} },
   joinRoles: { roleIds: [] },
@@ -70,6 +71,7 @@ function mergeSettings(value) {
         ]))
       : {},
     raidProtection: { ...DEFAULT_SETTINGS.raidProtection, ...(parsed.raidProtection || {}) },
+    honeypot: { ...DEFAULT_SETTINGS.honeypot, ...(parsed.honeypot || {}) },
     unitRoster: parsed.unitRoster && typeof parsed.unitRoster === 'object' ? { channelId: String(parsed.unitRoster.channelId || ''), messageId: String(parsed.unitRoster.messageId || '') } : { channelId: '', messageId: '' },
     selfRoles: { panels: parsed.selfRoles?.panels && typeof parsed.selfRoles.panels === 'object' && !Array.isArray(parsed.selfRoles.panels) ? parsed.selfRoles.panels : {} },
     joinRoles: { roleIds: Array.isArray(parsed.joinRoles?.roleIds) ? [...new Set(parsed.joinRoles.roleIds.filter(id => typeof id === 'string'))] : [] },

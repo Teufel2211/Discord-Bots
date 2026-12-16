@@ -29,6 +29,7 @@ const { updateStatusMessage, ensureStatusMessage, formatUptime } = require('./ut
 const { getGuildSettings, getRealtimeClient, syncBotStatus, syncGuilds, markOffline } = require('./utils/database');
 const { processDashboardActions } = require('./utils/dashboardActions');
 const { handleMemberJoin } = require('./utils/raidProtection');
+const { handleHoneypotMessage } = require('./utils/honeypot');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
@@ -275,8 +276,10 @@ client.on(Events.GuildMemberAdd, (member) => {
 client.on(Events.MessageCreate, (message) => {
   if (!message.guild) {
     Promise.resolve(relayDmReply(message, client)).catch((err) => console.error('[BWW DM] Weiterleitung fehlgeschlagen:', err.message));
-  } else if (!message.author.bot) {
-    Promise.resolve(recordMessageActivity(message.guild.id, message.author.id)).catch((err) => console.error('[BWW Personalakte] Aktivität fehlgeschlagen:', err.message));
+  } else if (message.author.id !== client.user?.id) {
+    Promise.resolve(handleHoneypotMessage(message)).then((handled) => {
+      if (!handled && !message.author.bot) return recordMessageActivity(message.guild.id, message.author.id);
+    }).catch((err) => console.error('[BWW Honeypot] Nachrichtenprüfung fehlgeschlagen:', err.message));
   }
 });
 
