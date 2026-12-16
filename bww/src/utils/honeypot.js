@@ -3,35 +3,35 @@ const { getGuildSettings, patchGuildSettings, supabaseRequest } = require('./dat
 const { embedV2 } = require('./embeds');
 
 const V2 = 32768;
-const honeypotMessage = (description) => ({
+const honeypotMessage = (total) => ({
   flags: V2,
-  components: [embedV2({ description, color: '#ED4245' }).toJSON()],
+  components: [embedV2({
+    description: [
+      '**DO NOT SEND MESSAGES IN THIS CHANNEL**',
+      '',
+      'This channel is used to catch spam bots. Any messages sent here will result in **a softban**.',
+      '',
+      '**Honeypot – Softban-Counter**',
+      'Bereits erkannte und softgebannte Accounts: **' + Number(total || 0).toLocaleString('de-DE') + '**'
+    ].join('\n'),
+    color: '#ED4245'
+  }).toJSON()],
   allowed_mentions: { parse: [] }
 });
 
-async function sendHoneypotMessage(channel, description) {
+async function sendHoneypotMessage(channel, total) {
   // Avoid discord.js MessagePayload adding legacy content: null to V2 messages.
   const data = await channel.client.rest.post(Routes.channelMessages(channel.id), {
-    body: honeypotMessage(description)
+    body: honeypotMessage(total)
   });
   return channel.messages.fetch(data.id);
 }
 
-async function editHoneypotMessage(message, description) {
+async function editHoneypotMessage(message, total) {
   await message.client.rest.patch(Routes.channelMessage(message.channelId, message.id), {
-    body: honeypotMessage(description)
+    body: honeypotMessage(total)
   });
   return message.fetch();
-}
-
-const WARNING = [
-  '**DO NOT SEND MESSAGES IN THIS CHANNEL**',
-  '',
-  'This channel is used to catch spam bots. Any messages sent here will result in **a softban**.'
-].join('\n');
-
-function counterText(total) {
-  return '**Honeypot – Softban-Counter**\nBereits erkannte und softgebannte Accounts: **' + Number(total || 0).toLocaleString('de-DE') + '**';
 }
 
 async function setupHoneypot(guild, channel, actorId) {
@@ -40,23 +40,34 @@ async function setupHoneypot(guild, channel, actorId) {
   }
   const settings = await getGuildSettings(guild.id);
   const current = settings.honeypot || {};
-  let counterMessage = null;
-  if (current.channelId === channel.id && current.counterMessageId) {
-    counterMessage = await channel.messages.fetch(current.counterMessageId).catch(() => null);
+  let mainMessage = null;
+
+  // Reuse the old counter message; if it is missing, fall back to the old warning.
+  if (current.channelId === channel.id) {
+    const existingId = current.counterMessageId || current.warningMessageId;
+    if (existingId) mainMessage = await channel.messages.fetch(existingId).catch(() => null);
   }
-  if (!counterMessage) counterMessage = await sendHoneypotMessage(channel, counterText(current.totalSoftbans || 0));
-  else counterMessage = await editHoneypotMessage(counterMessage, counterText(current.totalSoftbans || 0));
-  const warningMessage = await sendHoneypotMessage(channel, WARNING);
+
+  if (!mainMessage) mainMessage = await sendHoneypotMessage(channel, current.totalSoftbans || 0);
+  else mainMessage = await editHoneypotMessage(mainMessage, current.totalSoftbans || 0);
+
+  // Remove the second message from older two-message setups.
+  if (current.channelId === channel.id && current.counterMessageId && current.warningMessageId &&
+      current.counterMessageId !== current.warningMessageId) {
+    const oldWarning = await channel.messages.fetch(current.warningMessageId).catch(() => null);
+    if (oldWarning) await oldWarning.delete().catch(() => {});
+  }
+
   await patchGuildSettings(guild.id, {
     honeypot: {
       enabled: true,
       channelId: channel.id,
-      counterMessageId: counterMessage.id,
-      warningMessageId: warningMessage.id,
+      counterMessageId: mainMessage.id,
+      warningMessageId: mainMessage.id,
       totalSoftbans: Math.max(0, Number(current.totalSoftbans) || 0)
     }
   }, actorId);
-  return { counterMessage, warningMessage };
+  return { counterMessage: mainMessage, warningMessage: mainMessage };
 }
 
 async function handleHoneypotMessage(message) {
@@ -96,16 +107,16 @@ async function handleHoneypotMessage(message) {
     honeypot: { ...latestConfig, enabled: true, totalSoftbans }
   }, message.client.user?.id);
 
-  const counter = await message.channel.messages.fetch(latestConfig.counterMessageId).catch(() => null);
-  if (counter) {
-    await editHoneypotMessage(counter, counterText(totalSoftbans)).catch(error => {
-      console.warn('[BWW Honeypot] Counter konnte nicht aktualisiert werden:', error.message);
+  const mainMessage = await message.channel.messages.fetch(latestConfig.counterMessageId).catch(() => null);
+  if (mainMessage) {
+    await editHoneypotMessage(mainMessage, totalSoftbans).catch(error => {
+      console.warn('[BWW Honeypot] Nachricht konnte nicht aktualisiert werden:', error.message);
     });
   } else {
-    const replacement = await sendHoneypotMessage(message.channel, counterText(totalSoftbans)).catch(() => null);
+    const replacement = await sendHoneypotMessage(message.channel, totalSoftbans).catch(() => null);
     if (replacement) {
       await patchGuildSettings(message.guild.id, {
-        honeypot: { ...latestConfig, counterMessageId: replacement.id, totalSoftbans }
+        honeypot: { ...latestConfig, counterMessageId: replacement.id, warningMessageId: replacement.id, totalSoftbans }
       }, message.client.user?.id);
     }
   }
@@ -121,4 +132,4 @@ async function handleHoneypotMessage(message) {
   return true;
 }
 
-module.exports = { WARNING, setupHoneypot, handleHoneypotMessage };
+module.exports = { setupHoneypot, handleHoneypotMessage };
