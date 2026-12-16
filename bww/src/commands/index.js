@@ -56,16 +56,11 @@ const commands = [
   { name: 'wiederholung-liste', description: 'Zeigt aktive wiederkehrende Nachrichten.' },
   { name: 'setup', description: 'Zeigt die Setup-Hilfe.' },
   { name: 'verify', description: 'Sendet das konfigurierte Verify-System.' },
-  { name: 'giveaway', description: 'Startet ein Giveaway mit Teilnahmebedingungen.', options: [
-    { name: 'preis', description: 'Was wird verlost?', type: 3, required: true },
-    { name: 'dauer', description: 'Dauer in Sekunden', type: 4, required: true, min_value: 60, max_value: 2592000 },
-    { name: 'gewinner', description: 'Anzahl Gewinner (Standard: 1)', type: 4, required: false, min_value: 1, max_value: 100 },
-    { name: 'bedingungen', description: 'Zusätzliche Teilnahmebedingungen', type: 3, required: false },
-    { name: 'pflichtrolle', description: 'Rolle, die zur Teilnahme benötigt wird', type: 8, required: false },
-    { name: 'kontoalter', description: 'Mindestalter des Discord-Kontos in Tagen', type: 4, required: false, min_value: 0, max_value: 3650 },
-    { name: 'serveralter', description: 'Mindestzeit auf dem Server in Tagen', type: 4, required: false, min_value: 0, max_value: 3650 },
-    { name: 'bonusrolle', description: 'Rolle für zusätzliche Lose', type: 8, required: false },
-    { name: 'bonuslose', description: 'Zusätzliche Lose für Bonusrolle (max. 20)', type: 4, required: false, min_value: 1, max_value: 20 }
+  { name: 'giveaway', description: 'Öffnet die Giveaway-Verwaltung.', options: [
+    { type: 1, name: 'create', description: 'Öffnet den Assistenten zum Erstellen eines Giveaways.' },
+    { type: 1, name: 'protokoll', description: 'Zeigt das Protokoll eines Giveaways.', options: [
+      { name: 'id', description: 'Giveaway-ID aus der Startmeldung', type: 3, required: true }
+    ]}
   ]},
   { name: 'panel-create', description: 'Erstellt und sendet ein Custom-Panel mit bis zu 10 Buttons (speichern+senden).', options: panelCreateOptions },
   { name: 'panel-send', description: 'Sendet ein gespeichertes Panel.', options: [{ name: 'name', description: 'Panel-Name', type: 3, required: true }]},
@@ -134,12 +129,11 @@ const commands = [
     { name: 'text', description: 'Text des Verify-Embeds', type: 3, required: true }
   ]},
   { name: 'setup-permission', description: 'Rollenberechtigung f\u00FCr Commands setzen.', options: [
-    { name: 'command', description: 'Command', type: 3, required: true, choices: [{ name: 'nachricht', value: 'nachricht' }, { name: 'dashboard-code', value: 'dashboard-code' }, { name: 'raid-schutz', value: 'raid-schutz' }, { name: 'raid-lockdown', value: 'raid-lockdown' }, { name: 'raid-entsperren', value: 'raid-entsperren' }, { name: 'dm-senden', value: 'dm-senden' }, { name: 'personalakte', value: 'personalakte' }, { name: 'personalakte-setzen', value: 'personalakte-setzen' }, { name: 'personalakte-befordern', value: 'personalakte-befordern' }, { name: 'personalakte-verwarnen', value: 'personalakte-verwarnen' }, { name: 'personalakte-aktivitaet', value: 'personalakte-aktivitaet' }, { name: 'embed-bearbeiten', value: 'embed-bearbeiten' }, { name: 'embed', value: 'embed' }, { name: 'giveaway', value: 'giveaway' }, { name: 'einheiten', value: 'einheiten' }, { name: 'setup-status', value: 'setup-status' }, { name: 'wartung', value: 'wartung' }, { name: 'kick', value: 'kick' }, { name: 'ban', value: 'ban' }, { name: 'unban', value: 'unban' }, { name: 'timeout', value: 'timeout' }, { name: 'giverole', value: 'giverole' }, { name: 'removerole', value: 'removerole' }, { name: 'giveaway-protokoll', value: 'giveaway-protokoll' }]},
+    { name: 'command', description: 'Command', type: 3, required: true, choices: [{ name: 'nachricht', value: 'nachricht' }, { name: 'dashboard-code', value: 'dashboard-code' }, { name: 'raid-schutz', value: 'raid-schutz' }, { name: 'raid-lockdown', value: 'raid-lockdown' }, { name: 'raid-entsperren', value: 'raid-entsperren' }, { name: 'dm-senden', value: 'dm-senden' }, { name: 'personalakte', value: 'personalakte' }, { name: 'personalakte-setzen', value: 'personalakte-setzen' }, { name: 'personalakte-befordern', value: 'personalakte-befordern' }, { name: 'personalakte-verwarnen', value: 'personalakte-verwarnen' }, { name: 'personalakte-aktivitaet', value: 'personalakte-aktivitaet' }, { name: 'embed-bearbeiten', value: 'embed-bearbeiten' }, { name: 'embed', value: 'embed' }, { name: 'giveaway', value: 'giveaway' }, { name: 'einheiten', value: 'einheiten' }, { name: 'setup-status', value: 'setup-status' }, { name: 'wartung', value: 'wartung' }, { name: 'kick', value: 'kick' }, { name: 'ban', value: 'ban' }, { name: 'unban', value: 'unban' }, { name: 'timeout', value: 'timeout' }, { name: 'giverole', value: 'giverole' }, { name: 'removerole', value: 'removerole' }]},
     { name: 'role', description: 'Rolle', type: 8, required: true },
     { name: 'erlauben', description: 'true = erlauben, false = entfernen', type: 5, required: true }
   ]},
 
-  { name: 'giveaway-protokoll', description: 'Zeigt das Protokoll eines Giveaways.', options: [{ name: 'id', description: 'Giveaway-ID aus der Startmeldung', type: 3, required: true }]},
   { name: 'rollen-anfrage-panel', description: 'Erstellt ein Rollen-Anfrage-Panel mit Bearbeitern und optionalen Zielkanälen pro Rolle.', options: [
     { name: 'kanal', description: 'Kanal, in dem das Anfrage-Panel erscheinen soll', type: 7, required: true, channel_types: [0, 5] },
     { name: 'logkanal', description: 'Privater Kanal für eingehende Anfragen', type: 7, required: true, channel_types: [0, 5] },
