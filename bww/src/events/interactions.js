@@ -14,6 +14,7 @@ const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = requi
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
 const { createServerBackup, restoreServerBackup, MAX_BACKUP_BYTES } = require('../utils/serverBackup');
+const { setupHoneypot } = require('../utils/honeypot');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -359,6 +360,22 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'honeypot') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen den Honeypot einrichten.', ...EPHEMERAL });
+    const channel = interaction.options.getChannel('kanal', true);
+    const botMember = await interaction.guild.members.fetchMe();
+    const permissions = channel.permissionsFor(botMember);
+    if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.BanMembers])) {
+      return interaction.reply({ content: '❌ Mir fehlen im ausgewählten Kanal oder Server Berechtigungen: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Nachrichten verwalten und Mitglieder bannen.', ...EPHEMERAL });
+    }
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const result = await setupHoneypot(interaction.guild, channel, interaction.user.id);
+      return interaction.editReply({ content: '✅ Honeypot wurde in ' + channel.toString() + ' aktiviert. Die Warnmeldung und der dauerhafte Softban-Counter wurden angelegt. Gesamtzahl bisher: **' + Number((await getGuildSettings(interaction.guildId)).honeypot?.totalSoftbans || 0).toLocaleString('de-DE') + '**.' });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ Honeypot konnte nicht eingerichtet werden: ' + error.message });
+    }
+  }
   if (command === 'server-backup') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup erstellen.', ...EPHEMERAL });
     await interaction.deferReply({ ...EPHEMERAL });
