@@ -1,5 +1,9 @@
 const { PermissionFlagsBits } = require('discord.js');
 const { getGuildSettings, patchGuildSettings, supabaseRequest } = require('./database');
+const { embedV2 } = require('./embeds');
+
+const V2 = 32768;
+const honeypotMessage = (description) => ({ components: [embedV2({ description, color: '#ED4245' })], flags: V2, allowedMentions: { parse: [] } });
 
 const WARNING = [
   '**DO NOT SEND MESSAGES IN THIS CHANNEL**',
@@ -21,8 +25,9 @@ async function setupHoneypot(guild, channel, actorId) {
   if (current.channelId === channel.id && current.counterMessageId) {
     counterMessage = await channel.messages.fetch(current.counterMessageId).catch(() => null);
   }
-  if (!counterMessage) counterMessage = await channel.send({ content: counterText(current.totalSoftbans || 0) });
-  const warningMessage = await channel.send({ content: WARNING });
+  if (!counterMessage) counterMessage = await channel.send(honeypotMessage(counterText(current.totalSoftbans || 0)));
+  else await counterMessage.edit(honeypotMessage(counterText(current.totalSoftbans || 0)));
+  const warningMessage = await channel.send(honeypotMessage(WARNING));
   await patchGuildSettings(guild.id, {
     honeypot: {
       enabled: true,
@@ -74,11 +79,11 @@ async function handleHoneypotMessage(message) {
 
   const counter = await message.channel.messages.fetch(latestConfig.counterMessageId).catch(() => null);
   if (counter) {
-    await counter.edit({ content: counterText(totalSoftbans) }).catch(error => {
+    await counter.edit(honeypotMessage(counterText(totalSoftbans))).catch(error => {
       console.warn('[BWW Honeypot] Counter konnte nicht aktualisiert werden:', error.message);
     });
   } else {
-    const replacement = await message.channel.send({ content: counterText(totalSoftbans) }).catch(() => null);
+    const replacement = await message.channel.send(honeypotMessage(counterText(totalSoftbans))).catch(() => null);
     if (replacement) {
       await patchGuildSettings(message.guild.id, {
         honeypot: { ...latestConfig, counterMessageId: replacement.id, totalSoftbans }
