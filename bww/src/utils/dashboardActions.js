@@ -5,7 +5,6 @@ const { sendEmbedWithPing } = require('./embedDelivery');
 const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
-const { startGiveaway, loadGiveaways, finalizeGiveaway, rerollGiveaway, deleteGiveaway } = require('./giveaway');
 const { EmbedBuilder, StringSelectMenuBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { getGuildSettings, saveGuildSettings } = require('./database');
 
@@ -102,40 +101,6 @@ async function processAction(client, action) {
       if(requestedId&&requestedId!==id)delete current.roleRequests.panels[requestedId];
       current.roleRequests.panels[id]=panel;await saveGuildSettings(guild.id,current,action.created_by);return;
     }
-    case 'giveaway_create': {
-      const channelId = String(p.channel_id || '');
-      const channel = await guild.channels.fetch(channelId);
-      if (!channel || !channel.isTextBased() || !channel.send) throw new Error('Der ausgewählte Kanal ist kein unterstützter Textkanal.');
-      const requiredRoleId = String(p.required_role_id || '');
-      const bonusRoleId = String(p.bonus_role_id || '');
-      if (requiredRoleId && !guild.roles.cache.has(requiredRoleId)) throw new Error('Die Pflichtrolle existiert nicht mehr.');
-      if (bonusRoleId && !guild.roles.cache.has(bonusRoleId)) throw new Error('Die Bonusrolle existiert nicht mehr.');
-      await startGiveaway(channel, p.prize, p.duration_ms, p.winner_count, {
-        guildId: guild.id,
-        createdBy: action.created_by,
-        conditions: p.conditions || '',
-        requiredRoleId,
-        bonusRoleId,
-        bonusEntries: p.bonus_entries || 0
-      });
-      return;
-    }
-    case 'giveaway_end': {
-      const giveaway = loadGiveaways().find(item => item.id === String(p.id || '') && String(item.guildId) === String(guild.id));
-      if (!giveaway || !giveaway.active) throw new Error('Aktives Giveaway nicht gefunden.');
-      await finalizeGiveaway(client, giveaway, action.created_by);
-      return;
-    }
-    case 'giveaway_reroll': {
-      const giveaway = loadGiveaways().find(item => item.id === String(p.id || '') && String(item.guildId) === String(guild.id));
-      if (!giveaway || giveaway.active) throw new Error('Beendetes Giveaway nicht gefunden.');
-      const result = await rerollGiveaway(client, giveaway.id, action.created_by);
-      if (!result.ok) throw new Error(result.error || 'Reroll fehlgeschlagen.');
-      return;
-    }
-    case 'giveaway_delete':
-      await deleteGiveaway(client, String(p.id || ''), action.created_by, guild.id);
-      return;
     case 'raid_lockdown':
       await lockdownGuild(guild, action.created_by, p.reason || 'Dashboard-Lockdown');
       return;
