@@ -55,6 +55,11 @@ const commands = [
   ]},
   { name: 'wiederholung-liste', description: 'Zeigt aktive wiederkehrende Nachrichten.' },
   { name: 'setup', description: 'Zeigt die Setup-Hilfe.' },
+  { name: 'honeypot', description: 'Richtet den Spam-Fangkanal ein.', options: [
+    { type: 1, name: 'setup', description: 'Aktiviert den Honeypot in einem Textkanal.', options: [
+      { name: 'kanal', description: 'Kanal für den Honeypot', type: 7, required: true, channel_types: [0] }
+    ]}
+  ]},
   { name: 'verify', description: 'Sendet das konfigurierte Verify-System.' },
   { name: 'giveaway', description: 'Erstellt und verwaltet Giveaways.', options: [
     { type: 1, name: 'create', description: 'Erstellt ein neues Giveaway.' },
