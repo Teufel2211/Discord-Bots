@@ -1098,8 +1098,9 @@ module.exports = async (interaction, client) => {
     const text = interaction.options.getString('text', true);
     const title = interaction.options.getString('titel') || '';
     const image = interaction.options.getString('bild') || '';
-    const container = embedV2({ title, description: text, image });
     try {
+      const payload = await persistEmbedImages({ title, description: text, image }, interaction.guildId);
+      const container = embedV2(payload);
       await interaction.channel.send({ components: [container], flags: V2, allowedMentions: { parse: [] } });
       return interaction.reply({ content: '✅ Components-V2-Embed gesendet.', ...EPHEMERAL });
     } catch (err) {
@@ -1286,6 +1287,9 @@ module.exports = async (interaction, client) => {
       if ([titleOption, descriptionOption, image, thumbnail, colorOption, footer].every(value => value === null)) {
         return interaction.reply({ content: '❌ Gib mindestens eine Eigenschaft zum Ändern an.', ...EPHEMERAL });
       }
+      const persistedPanelImages = await persistEmbedImages({ image: panelImage, thumbnail: panelThumbnail }, interaction.guildId);
+      panelImage = persistedPanelImages.image;
+      panelThumbnail = persistedPanelImages.thumbnail;
 
       const panelText = [panelTitle && '## ' + panelTitle, panelDescription].filter(Boolean).join('\n');
       const panelComponents = [];
