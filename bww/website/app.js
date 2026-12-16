@@ -64,7 +64,7 @@ function page(title, body, user) {
     ['PERSONAL', [['personalakten','02','Personalakten'],['einheiten','03','Einheiten']]],
     ['SICHERHEIT', [['raid','04','Raid Protection']]],
     ['KOMMUNIKATION', [['dm','05','DM-Zentrale'],['embeds','06','Embed Studio']]],
-    ['COMMUNITY', [['rollen-anfragen','08','Rollen-Anfragen']]],
+    ['COMMUNITY', [['rollen-anfragen','07','Rollen-Anfragen']]],
     ['SYSTEM', [['einstellungen','09','Einstellungen'],['protokoll','10','Aktivitätsprotokoll']]]
   ];
   const allLinks = groups.flatMap(([,items]) => items);
