@@ -31,13 +31,13 @@ function giveawayContainer(g) {
     const dateLabel = isToday ? 'heute' : isTomorrow ? 'morgen' : 'am <t:' + endTimestamp + ':D>';
     const lines = [
       `**${g.prize}**`,
-      ...(g.description ? [String(g.description)] : []),
+      ...(g.description ? [String(g.description), ''] : []),
       `Ends: <t:${endTimestamp}:R> (<t:${endTimestamp}:F>)`,
       `Hosted by: **${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}**`,
       `Entries: **${(g.entries || []).length}**`,
       `Winners: **${g.winners || 1}**`,
       '',
-      `**${dateLabel} um <t:${endTimestamp}:t> Uhr**`
+      `${dateLabel} um <t:${endTimestamp}:t> Uhr`
     ];
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
     const row = new ActionRowBuilder().addComponents(
