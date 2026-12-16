@@ -31,7 +31,7 @@ function giveawayContainer(g) {
     const dateLabel = isToday ? 'heute' : isTomorrow ? 'morgen' : 'am <t:' + endTimestamp + ':D>';
     const lines = [
       `**${g.prize}**`,
-      ...(g.description ? [String(g.description)] : []),
+      ...(g.description ? [String(g.description), ''] : []),
       `Ends: <t:${endTimestamp}:R> (<t:${endTimestamp}:F>)`,
       `Hosted by: **${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}**`,
       `Entries: **${(g.entries || []).length}**`,
