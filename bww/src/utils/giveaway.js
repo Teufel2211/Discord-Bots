@@ -127,17 +127,10 @@ async function rerollGiveaway(client, id, actorId = null) {
   g.winnerHistory = [...new Set([...(g.winnerHistory || []), ...winners])];
   await recordDraw(g, winners, 'reroll');
   await recordGiveawayEvent(g, actorId, 'reroll', { winners, participantCount: g.entries.length });
-  const container = new ContainerBuilder().setAccentColor(0x5865F2);
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## 🔁 Giveaway Reroll\n**Preis:** ${g.prize}\n**Neue Gewinner:** ${winners.length ? winners.map(uid => `<@${uid}>`).join(', ') : 'Keine Teilnehmer übrig 😔'}`));
-  container.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bww_giveaway_reroll_${g.id}`).setLabel('🔁 Neu ziehen').setStyle(ButtonStyle.Primary)));
-  try {
-    const channel = client.channels.cache.get(g.channelId) || await client.channels.fetch(g.channelId).catch(() => null);
-    if (channel) { const msg = await channel.messages.fetch(g.messageId).catch(() => null); if (msg) await msg.edit({ components: [container], flags: MessageFlags.IsComponentsV2 }); }
-  } catch {}
   saveGiveaways(list);
+  await updateGiveawayMessage(client, g);
   return { ok: true, winners };
 }
-
 
 async function deleteGiveaway(client, id, actorId = null, guildId = null) {
   const list = loadGiveaways();
