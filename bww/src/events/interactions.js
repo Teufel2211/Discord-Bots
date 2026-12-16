@@ -135,7 +135,7 @@ module.exports = async (interaction, client) => {
   }
   if (interaction.isButton() && interaction.customId.startsWith('bww_giveaway_')) {
     const parts = interaction.customId.split('_'); const action = parts[2]; const id = parts.slice(3).join('_');
-    if (!['join', 'leave', 'end', 'reroll'].includes(action)) return;
+    if (!['join', 'leave'].includes(action)) return;
     const list = loadGiveaways(); const g = list.find(x => x.id === id);
     if (action === 'join') {
       if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
@@ -155,19 +155,7 @@ module.exports = async (interaction, client) => {
       await updateGiveawayMessage(client, g);
       return interaction.reply({ content: '👋 Du hast das Giveaway verlassen.', ...EPHEMERAL });
     }
-    if (action === 'end' || action === 'reroll') {
-      if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway nicht verwalten.', ...EPHEMERAL });
-      if (action === 'end') {
-        if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
-        const winners = await finalizeGiveaway(client, g, interaction.user.id);
-        return interaction.reply({ content: winners.length ? `✅ Giveaway beendet. Gewinner: ${winners.map(w => `<@${w}>`).join(', ')}` : '✅ Giveaway beendet. Keine Teilnehmer.', ...EPHEMERAL });
-      } else {
-        const res = await rerollGiveaway(client, id, interaction.user.id);
-        if (!res.ok) return interaction.reply({ content: `❌ ${res.error}`, ...EPHEMERAL });
-        const winText = res.winners.length ? res.winners.map(w => `<@${w}>`).join(', ') : 'Keine Teilnehmer übrig 😔';
-        return interaction.reply({ content: `🔁 Neu gezogen: ${winText}`, ...EPHEMERAL });
-      }
-    }
+
   }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('bww_selfroles_')) {
     const messageId = interaction.customId.slice('bww_selfroles_'.length);
