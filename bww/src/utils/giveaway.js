@@ -19,11 +19,6 @@ function saveGiveaways(list) {
 function giveawayContainer(g) {
   const container = new ContainerBuilder().setAccentColor(g.active ? 0x2F3136 : 0x5865F2);
   const lines = [`## ${g.active ? '🎉 Giveaway' : '🎉 Giveaway beendet'}`, `**Preis:** ${g.prize}`, `**Gewinner:** ${g.winners}`, `**Teilnehmer:** ${g.entries.length}`];
-  if (g.conditions) lines.push(`**Teilnahmebedingungen:** ${g.conditions}`);
-  if (g.requiredRoleId) lines.push(`**Erforderliche Rolle:** <@&${g.requiredRoleId}>`);
-  if (g.minAccountAgeDays) lines.push(`**Mindest-Kontoalter:** ${g.minAccountAgeDays} Tage`);
-  if (g.minServerAgeDays) lines.push(`**Mindest-Serverzeit:** ${g.minServerAgeDays} Tage`);
-  if (g.bonusRoleId && g.bonusEntries) lines.push(`**Bonus:** <@&${g.bonusRoleId}> erhält ${g.bonusEntries} zusätzliche Lose`);
   if (g.active) lines.push(`**Endet:** <t:${Math.round(g.endTime / 1000)}:R>`);
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
   if (g.active) {
@@ -42,13 +37,13 @@ async function startGiveaway(channel, prize, durationMs, winners, options = {}) 
   const safeWinners = Math.max(1, Number(winners) || 1);
   const safePrize = String(prize).slice(0, 256).trim() || 'Preis';
   const id = `${Date.now()}_${crypto.randomUUID()}`;
-  const g = { id, prize: safePrize, winners: safeWinners, endTime: Date.now() + safeDuration, entries: [], channelId: channel.id, guildId: options.guildId || channel.guildId || channel.guild?.id || '', createdBy: options.createdBy || '', active: true, conditions: String(options.conditions || '').slice(0, 1000), requiredRoleId: options.requiredRoleId || '', minAccountAgeDays: Math.max(0, Number(options.minAccountAgeDays) || 0), minServerAgeDays: Math.max(0, Number(options.minServerAgeDays) || 0), bonusRoleId: options.bonusRoleId || '', bonusEntries: Math.max(0, Math.min(20, Number(options.bonusEntries) || 0)) };
+  const g = { id, prize: safePrize, winners: safeWinners, endTime: Date.now() + safeDuration, entries: [], channelId: channel.id, guildId: options.guildId || channel.guildId || channel.guild?.id || '', createdBy: options.createdBy || '', active: true };
   let sent;
   try { sent = await channel.send({ components: [giveawayContainer(g)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }); } catch (err) { throw new Error(`Giveaway-Nachricht konnte nicht gesendet werden: ${err.message}`); }
   g.messageId = sent.id;
   const list = loadGiveaways(); list.push(g); saveGiveaways(list);
   await syncGiveawayRecord(g);
-  await recordGiveawayEvent(g, g.createdBy, 'created', { prize: g.prize, winnerCount: g.winners, conditions: g.conditions, requiredRoleId: g.requiredRoleId, minAccountAgeDays: g.minAccountAgeDays, minServerAgeDays: g.minServerAgeDays, bonusRoleId: g.bonusRoleId, bonusEntries: g.bonusEntries });
+  await recordGiveawayEvent(g, g.createdBy, 'created', { prize: g.prize, winnerCount: g.winners });
   return g;
 }
 
@@ -167,9 +162,7 @@ async function syncGiveawayRecord(g) {
       prize: g.prize, winner_count: g.winners, end_at: new Date(g.endTime).toISOString(),
       status: g.active ? 'active' : 'ended', created_by: g.createdBy || null,
       current_winners: g.winnersDrawn || [], winner_history: g.winnerHistory || [], ended_at: g.endedAt ? new Date(g.endedAt).toISOString() : null,
-      required_role_id: g.requiredRoleId || null, min_account_age_days: g.minAccountAgeDays || 0,
-      min_server_age_days: g.minServerAgeDays || 0, bonus_entries: g.bonusEntries || 0,
-      bonus_role_id: g.bonusRoleId || null, entry_count: (g.entries || []).length, conditions: g.conditions || ''
+      entry_count: (g.entries || []).length
     })
   });
 }
