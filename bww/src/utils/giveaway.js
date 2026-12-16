@@ -21,12 +21,23 @@ function giveawayContainer(g) {
   const container = new ContainerBuilder().setAccentColor(g.active ? 0x2F3136 : 0x5865F2);
 
   if (g.active) {
+    const endTimestamp = Math.floor(g.endTime / 1000);
+    const endDate = new Date(g.endTime);
+    const now = new Date();
+    const isToday = endDate.getFullYear() === now.getFullYear() &&
+      endDate.getMonth() === now.getMonth() &&
+      endDate.getDate() === now.getDate();
+    const isTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === endDate.toDateString();
+    const dateLabel = isToday ? 'heute' : isTomorrow ? 'morgen' : 'am <t:' + endTimestamp + ':D>';
     const lines = [
-      `## 🎉 ${g.prize}`,
+      `**${g.prize}**`,
       ...(g.description ? [String(g.description)] : []),
-      `**Status:** Läuft · endet <t:${Math.floor(g.endTime / 1000)}:R>`,
-      `**Hosted by:** ${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}`,
-      `**Entries:** ${(g.entries || []).length}`
+      `Ends: <t:${endTimestamp}:R> (<t:${endTimestamp}:F>)`,
+      `Hosted by: **${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}**`,
+      `Entries: **${(g.entries || []).length}**`,
+      `Winners: **${g.winners || 1}**`,
+      '',
+      `**${dateLabel} um <t:${endTimestamp}:t> Uhr**`
     ];
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
     const row = new ActionRowBuilder().addComponents(
