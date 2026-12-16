@@ -1288,6 +1288,26 @@ module.exports = async (interaction, client) => {
       ));
       return interaction.showModal(modal);
     }
+    if (subcommand === 'cancel' || subcommand === 'reroll') {
+      if (!hasGiveawayManagePermission(interaction, config)) {
+        return interaction.reply({ content: '❌ Du darfst Giveaways nicht verwalten.', ...EPHEMERAL });
+      }
+      const id = interaction.options.getString('id', true).trim();
+      const giveaway = loadGiveaways().find(item => item.id === id && String(item.guildId) === String(interaction.guildId));
+      if (!giveaway) return interaction.reply({ content: '❌ Giveaway nicht gefunden oder gehört zu einem anderen Server.', ...EPHEMERAL });
+
+      if (subcommand === 'cancel') {
+        if (!giveaway.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
+        const winners = await finalizeGiveaway(client, giveaway, interaction.user.id);
+        const winnerText = winners.length ? winners.map(userId => `<@${userId}>`).join(', ') : 'Keine Teilnehmer.';
+        return interaction.reply({ content: `✅ Giveaway wurde sofort beendet. Gewinner: ${winnerText}`, ...EPHEMERAL });
+      }
+
+      const result = await rerollGiveaway(client, id, interaction.user.id);
+      if (!result.ok) return interaction.reply({ content: '❌ ' + result.error, ...EPHEMERAL });
+      const winnerText = result.winners.length ? result.winners.map(userId => `<@${userId}>`).join(', ') : 'Keine weiteren Teilnehmer.';
+      return interaction.reply({ content: `🔁 Neue Gewinner gezogen: ${winnerText}`, ...EPHEMERAL });
+    }
     if (subcommand === 'protokoll') {
       if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway-Protokoll nicht einsehen.', ...EPHEMERAL });
       const id = interaction.options.getString('id', true).trim();
