@@ -37,7 +37,7 @@ function giveawayContainer(g) {
       `Entries: **${(g.entries || []).length}**`,
       `Winners: **${g.winners || 1}**`,
       '',
-      `**${dateLabel} um <t:${endTimestamp}:t> Uhr**`
+      `${dateLabel} um <t:${endTimestamp}:t> Uhr`
     ];
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
     const row = new ActionRowBuilder().addComponents(
