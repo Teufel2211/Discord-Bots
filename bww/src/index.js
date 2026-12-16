@@ -139,8 +139,26 @@ client.once(Events.ClientReady, async (bot) => {
   console.log('[BWW Presence] Fester Aktivitätsstatus gesetzt: Spielt Bundeswehr Waldstädt.');
   const rest = new REST({ version: '10' }).setToken(token);
   try {
-    await rest.put(Routes.applicationCommands(bot.user.id), { body: commands });
-    console.log(`BWW Bot online als ${bot.user.tag}`);
+    // Globale Commands entfernen: Guild-Commands werden von Discord sofort
+    // übernommen und vermeiden die verzögerte globale Command-Propagation.
+    await rest.put(Routes.applicationCommands(bot.user.id), { body: [] });
+    const guilds = [...client.guilds.cache.values()];
+    const registrations = await Promise.allSettled(
+      guilds.map((guild) => rest.put(Routes.applicationGuildCommands(bot.user.id, guild.id), { body: commands }))
+    );
+    let registered = 0;
+    for (let index = 0; index < registrations.length; index += 1) {
+      const result = registrations[index];
+      const guild = guilds[index];
+      if (result.status === 'fulfilled') {
+        registered += 1;
+        console.log(`[BWW Commands] ${commands.length} Commands für ${guild.name} sofort aktualisiert.`);
+      } else {
+        console.error(`[BWW Commands] Registrierung für ${guild.name} fehlgeschlagen:`, result.reason?.message || result.reason);
+        void logBotEvent(client, guild.id, 'Slash-Command-Registrierung fehlgeschlagen', result.reason?.message || String(result.reason), 'error');
+      }
+    }
+    console.log(`BWW Bot online als ${bot.user.tag} · Commands aktualisiert: ${registered}/${guilds.length} Server`);
     await publishCommandCatalogForAll(client, commands);
     for (const guild of client.guilds.cache.values()) {
       await logBotEvent(client, guild.id, 'BWW Bot online', 'Der BWW-Bot ist erfolgreich mit Discord verbunden.', 'success');
@@ -221,9 +239,17 @@ client.once(Events.ClientReady, async (bot) => {
 });
 
 
-client.on(Events.GuildCreate, (guild) => {
+client.on(Events.GuildCreate, async (guild) => {
   void logBotEvent(client, guild.id, 'BWW zu Server hinzugefügt', 'Der Bot wurde dem Server **' + guild.name + '** hinzugefügt.', 'success');
-  void publishCommandCatalogForAll(client, commands);
+  try {
+    const rest = new REST({ version: '10' }).setToken(token);
+    await rest.put(Routes.applicationGuildCommands(client.user.id, guild.id), { body: commands });
+    console.log(`[BWW Commands] ${commands.length} Commands für neuen Server ${guild.name} sofort registriert.`);
+    await publishCommandCatalogForAll(client, commands);
+  } catch (error) {
+    console.error(`[BWW Commands] Registrierung für neuen Server ${guild.name} fehlgeschlagen:`, error?.message || error);
+    void logBotEvent(client, guild.id, 'Slash-Command-Registrierung fehlgeschlagen', error?.message || String(error), 'error');
+  }
 });
 client.on(Events.GuildDelete, (guild) => {
   void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
