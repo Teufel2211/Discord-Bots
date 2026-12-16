@@ -4,7 +4,6 @@ const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, requestDiscordAccess, syncDiscordUser } = require('../utils/rover');
 const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../utils/database');
 const { embedV2, verifyComponents } = require('../utils/embeds');
-const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
 const { getPanel, setPanel, deletePanel, loadPanels, panelContainer, buttonResponseContainer, addPanelMessage } = require('../utils/panels');
 const { createStatusMessage, updateStatusMessage } = require('../utils/status');
 const { saveDiscordAttachment } = require('../utils/recurringImages');
@@ -54,11 +53,6 @@ function buildRoleRequestComponents(panel, panelId, page = 0) {
     ));
   }
   return rows;
-}
-function hasGiveawayManagePermission(interaction, config) {
-  if (interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return true;
-  const roles = config.permissions['giveaway'] || [];
-  return roles.some(id => interaction.member?.roles?.cache?.has(id));
 }
 module.exports = async (interaction, client) => {
   try {
@@ -115,49 +109,6 @@ module.exports = async (interaction, client) => {
     const button = panel.buttons[idx];
     const container = buttonResponseContainer(name, button);
     return interaction.reply({ components: [container], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } });
-  }
-  if (interaction.isButton() && interaction.customId.startsWith('bww_giveaway_')) {
-    const parts = interaction.customId.split('_'); const action = parts[2]; const id = parts.slice(3).join('_');
-    if (!['join', 'leave', 'end', 'reroll'].includes(action)) return;
-    const list = loadGiveaways(); const g = list.find(x => x.id === id);
-    if (action === 'join') {
-      if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
-      const member = interaction.member;
-      if (g.requiredRoleId && !member?.roles?.cache?.has(g.requiredRoleId)) return interaction.reply({ content: '❌ Für dieses Giveaway benötigst du die erforderliche Rolle.', ...EPHEMERAL });
-      const accountAgeDays = Math.floor((Date.now() - interaction.user.createdTimestamp) / 86400000);
-      const serverAgeDays = member?.joinedTimestamp ? Math.floor((Date.now() - member.joinedTimestamp) / 86400000) : 0;
-      if (accountAgeDays < (g.minAccountAgeDays || 0)) return interaction.reply({ content: '❌ Dein Discord-Konto ist noch nicht alt genug. Erforderlich: ' + g.minAccountAgeDays + ' Tage.', ...EPHEMERAL });
-      if (serverAgeDays < (g.minServerAgeDays || 0)) return interaction.reply({ content: '❌ Du bist noch nicht lange genug auf diesem Server. Erforderlich: ' + g.minServerAgeDays + ' Tage.', ...EPHEMERAL });
-      if (g.entries.includes(interaction.user.id)) return interaction.reply({ content: '❌ Du nimmst bereits teil.', ...EPHEMERAL });
-      const entryCount = 1 + (g.bonusRoleId && member?.roles?.cache?.has(g.bonusRoleId) ? (g.bonusEntries || 0) : 0);
-      g.entries.push(interaction.user.id); g.entryCounts ||= {}; g.entryCounts[interaction.user.id] = entryCount; saveGiveaways(list);
-      await recordGiveawayEntry(g, interaction.user.id, 'join', entryCount);
-      await recordGiveawayEvent(g, interaction.user.id, 'joined', { entryCount, accountAgeDays, serverAgeDays });
-      await updateGiveawayMessage(client, g);
-      return interaction.reply({ content: '🎉 Du nimmst jetzt am Giveaway teil!' + (entryCount > 1 ? ' Du hast ' + entryCount + ' Lose.' : ''), ...EPHEMERAL });
-    }
-    if (action === 'leave') {
-      if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
-      const idx = g.entries.indexOf(interaction.user.id); if (idx === -1) return interaction.reply({ content: '❌ Du nimmst nicht an diesem Giveaway teil.', ...EPHEMERAL });
-      g.entries.splice(idx, 1); if (g.entryCounts) delete g.entryCounts[interaction.user.id]; saveGiveaways(list);
-      await recordGiveawayEntry(g, interaction.user.id, 'leave');
-      await recordGiveawayEvent(g, interaction.user.id, 'left');
-      await updateGiveawayMessage(client, g);
-      return interaction.reply({ content: '👋 Du hast das Giveaway verlassen.', ...EPHEMERAL });
-    }
-    if (action === 'end' || action === 'reroll') {
-      if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway nicht verwalten.', ...EPHEMERAL });
-      if (action === 'end') {
-        if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
-        const winners = await finalizeGiveaway(client, g, interaction.user.id);
-        return interaction.reply({ content: winners.length ? `✅ Giveaway beendet. Gewinner: ${winners.map(w => `<@${w}>`).join(', ')}` : '✅ Giveaway beendet. Keine Teilnehmer.', ...EPHEMERAL });
-      } else {
-        const res = await rerollGiveaway(client, id, interaction.user.id);
-        if (!res.ok) return interaction.reply({ content: `❌ ${res.error}`, ...EPHEMERAL });
-        const winText = res.winners.length ? res.winners.map(w => `<@${w}>`).join(', ') : 'Keine Teilnehmer übrig 😔';
-        return interaction.reply({ content: `🔁 Neu gezogen: ${winText}`, ...EPHEMERAL });
-      }
-    }
   }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('bww_selfroles_')) {
     const messageId = interaction.customId.slice('bww_selfroles_'.length);
@@ -1276,40 +1227,6 @@ module.exports = async (interaction, client) => {
     return interaction.reply({ content: '✅ Components-V2-Embed wurde bearbeitet.', ...EPHEMERAL });
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
-  if (command === 'giveaway') {
-    const prize = interaction.options.getString('preis', true); const winners = Math.max(1, interaction.options.getInteger('gewinner') || 1); const durationMs = interaction.options.getInteger('dauer') * 1000 || 60000;
-    try {
-      const requiredRole = interaction.options.getRole('pflichtrolle');
-      const bonusRole = interaction.options.getRole('bonusrolle');
-      const bonusEntries = interaction.options.getInteger('bonuslose') || 0;
-      if (bonusEntries > 0 && !bonusRole) return interaction.reply({ content: '❌ Für Bonuslose musst du auch eine Bonusrolle auswählen.', ...EPHEMERAL });
-      const created = await startGiveaway(interaction.channel, prize, durationMs, winners, {
-        guildId: interaction.guildId, createdBy: interaction.user.id,
-        conditions: interaction.options.getString('bedingungen') || '',
-        requiredRoleId: requiredRole?.id || '',
-        minAccountAgeDays: interaction.options.getInteger('kontoalter') || 0,
-        minServerAgeDays: interaction.options.getInteger('serveralter') || 0,
-        bonusRoleId: bonusRole?.id || '', bonusEntries
-      });
-      return interaction.reply({ content: '✅ Giveaway gestartet! ID: `' + created.id + '`', ...EPHEMERAL });
-    } catch (err) { return interaction.reply({ content: `❌ Giveaway fehlgeschlagen: ${err.message}`, ...EPHEMERAL }); }
-  }
-  if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
-  if (command === 'giveaway-protokoll') {
-    if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway-Protokoll nicht einsehen.', ...EPHEMERAL });
-    const id = interaction.options.getString('id', true).trim();
-    const events = await getGiveawayAudit(interaction.guildId, id);
-    if (!events.length) return interaction.reply({ content: '📭 Für diese Giveaway-ID wurde kein Protokoll gefunden.', ...EPHEMERAL });
-    const labels = { created: 'Erstellt', joined: 'Teilnahme', left: 'Teilnahme zurückgezogen', ended: 'Beendet', reroll: 'Neuziehung' };
-    const lines = events.map(event => {
-      const when = Math.floor(new Date(event.created_at).getTime() / 1000);
-      const actor = event.actor_id ? '<@' + event.actor_id + '>' : 'System';
-      const detail = event.event_type === 'joined' ? ' · Lose: ' + (event.details?.entryCount || 1) :
-        event.event_type === 'ended' || event.event_type === 'reroll' ? ' · Gewinner: ' + ((event.details?.winners || []).map(id => '<@' + id + '>').join(', ') || 'Keine') : '';
-      return '• <t:' + when + ':f> — **' + (labels[event.event_type] || event.event_type) + '** — ' + actor + detail;
-    });
-    return interaction.reply({ content: ('## Giveaway-Protokoll · ' + id + '\n' + lines.join('\n')).slice(0, 1900), ...EPHEMERAL });
-  }
   if (command === 'verify') {
     try { config.verify.channelId = interaction.channelId; config.verify.enabled = true; await saveGuildSettings(interaction.guildId, config, interaction.user.id); await interaction.channel.send({ components: [verifyComponents(config)], flags: V2, allowedMentions: { parse: [] } }); return interaction.reply({ content: '✅ Verify-Panel gesendet.', ...EPHEMERAL }); } catch (err) { return interaction.reply({ content: `❌ Verify-Panel fehlgeschlagen: ${err.message}`, ...EPHEMERAL }); }
   }
