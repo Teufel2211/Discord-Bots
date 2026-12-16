@@ -60,7 +60,7 @@ async function startGiveaway(channel, prize, durationMs, winners, options = {}) 
   const safeWinners = Math.max(1, Number(winners) || 1);
   const safePrize = String(prize).slice(0, 256).trim() || 'Preis';
   const id = `${Date.now()}_${crypto.randomUUID()}`;
-  const g = { id, prize: safePrize, winners: safeWinners, endTime: Date.now() + safeDuration, entries: [], channelId: channel.id, guildId: options.guildId || channel.guildId || channel.guild?.id || '', createdBy: options.createdBy || '', active: true };
+  const g = { id, prize: safePrize, description: String(options.description || '').trim().slice(0, 1000), winners: safeWinners, endTime: Date.now() + safeDuration, entries: [], channelId: channel.id, guildId: options.guildId || channel.guildId || channel.guild?.id || '', createdBy: options.createdBy || '', active: true };
   let sent;
   try { sent = await channel.send({ components: [giveawayContainer(g)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }); } catch (err) { throw new Error(`Giveaway-Nachricht konnte nicht gesendet werden: ${err.message}`); }
   g.messageId = sent.id;
