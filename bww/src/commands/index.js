@@ -54,6 +54,9 @@ const commands = [
     { name: 'id', description: 'ID aus /nachricht-wiederholen', type: 3, required: true }
   ]},
   { name: 'wiederholung-liste', description: 'Zeigt aktive wiederkehrende Nachrichten.' },
+  { name: 'help', description: 'Zeigt die Hilfe zu den Bot-Befehlen.', options: [
+    { type: 1, name: 'commands', description: 'Zeigt alle Commands mit ihrer Beschreibung.' }
+  ]},
   { name: 'setup', description: 'Zeigt die Setup-Hilfe.' },
   { name: 'honeypot', description: 'Richtet den Spam-Fangkanal ein.', options: [
     { type: 1, name: 'setup', description: 'Aktiviert den Honeypot in einem Textkanal.', options: [
