@@ -56,8 +56,14 @@ const commands = [
   { name: 'wiederholung-liste', description: 'Zeigt aktive wiederkehrende Nachrichten.' },
   { name: 'setup', description: 'Zeigt die Setup-Hilfe.' },
   { name: 'verify', description: 'Sendet das konfigurierte Verify-System.' },
-  { name: 'giveaway', description: 'Öffnet die Giveaway-Verwaltung.', options: [
-    { type: 1, name: 'create', description: 'Öffnet den Assistenten zum Erstellen eines Giveaways.' },
+  { name: 'giveaway', description: 'Erstellt und verwaltet Giveaways.', options: [
+    { type: 1, name: 'create', description: 'Erstellt ein neues Giveaway.' },
+    { type: 1, name: 'cancel', description: 'Beendet ein aktives Giveaway sofort.', options: [
+      { name: 'id', description: 'ID des Giveaways', type: 3, required: true }
+    ]},
+    { type: 1, name: 'reroll', description: 'Zieht neue Gewinner für ein beendetes Giveaway.', options: [
+      { name: 'id', description: 'ID des Giveaways', type: 3, required: true }
+    ]},
     { type: 1, name: 'protokoll', description: 'Zeigt das Protokoll eines Giveaways.', options: [
       { name: 'id', description: 'Giveaway-ID aus der Startmeldung', type: 3, required: true }
     ]}

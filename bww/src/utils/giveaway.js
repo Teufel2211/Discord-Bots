@@ -17,17 +17,40 @@ function saveGiveaways(list) {
 }
 
 function giveawayContainer(g) {
+  const endedAt = g.endedAt || null;
   const container = new ContainerBuilder().setAccentColor(g.active ? 0x2F3136 : 0x5865F2);
-  const lines = [`## ${g.active ? '🎉 Giveaway' : '🎉 Giveaway beendet'}`, `**Preis:** ${g.prize}`, `**Gewinner:** ${g.winners}`, `**Teilnehmer:** ${g.entries.length}`];
-  if (g.active) lines.push(`**Endet:** <t:${Math.round(g.endTime / 1000)}:R>`);
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
+
   if (g.active) {
-    const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bww_giveaway_join_${g.id}`).setLabel('🎉 Teilnehmen').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId(`bww_giveaway_leave_${g.id}`).setLabel('❌ Verlassen').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId(`bww_giveaway_end_${g.id}`).setLabel('⏹️ Beenden').setStyle(ButtonStyle.Secondary));
+    const lines = [
+      `## 🎉 ${g.prize}`,
+      ...(g.description ? [String(g.description)] : []),
+      `**Status:** Läuft · endet <t:${Math.floor(g.endTime / 1000)}:R>`,
+      `**Hosted by:** ${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}`,
+      `**Entries:** ${(g.entries || []).length}`
+    ];
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`bww_giveaway_join_${g.id}`).setLabel('🎉 Teilnehmen').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`bww_giveaway_leave_${g.id}`).setLabel('❌ Verlassen').setStyle(ButtonStyle.Danger)
+    );
     container.addActionRowComponents(row);
-  } else {
-    const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bww_giveaway_reroll_${g.id}`).setLabel('🔁 Neu ziehen').setStyle(ButtonStyle.Primary));
-    container.addActionRowComponents(row);
+    return container;
   }
+
+  const endedTimestamp = Math.floor((endedAt || Date.now()) / 1000);
+  const winners = Array.isArray(g.winnersDrawn) ? g.winnersDrawn : [];
+  const winnerText = winners.length ? winners.map(id => `<@${id}>`).join(', ') : 'Keine Teilnehmer 😔';
+  const lines = [
+    `## 🎉 ${g.prize}`,
+    ...(g.description ? [String(g.description)] : []),
+    `**Ended:** <t:${endedTimestamp}:R> (<t:${endedTimestamp}:F>)`,
+    `**Hosted by:** ${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}`,
+    `**Entries:** ${(g.entries || []).length}`,
+    `**Winners:** ${winnerText}`
+  ];
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
+  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# <t:${endedTimestamp}:F>`));
   return container;
 }
 function giveawayMessage(g) { return giveawayContainer(g); }
@@ -87,15 +110,7 @@ async function finalizeGiveaway(client, g, actorId = null) {
   saveGiveaways(list.map(x => (x.id === target.id ? target : x)));
   await recordDraw(target, winners, 'initial');
   await recordGiveawayEvent(target, actorId, 'ended', { winners, participantCount: target.entries.length });
-  const container = new ContainerBuilder().setAccentColor(0x5865F2);
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## 🎉 Giveaway beendet\n**Preis:** ${target.prize}\n**Gewinner:** ${winners.length ? winners.map(id => `<@${id}>`).join(', ') : 'Keine Teilnehmer 😔'}`));
-  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Beendet <t:${Math.floor(Date.now() / 1000)}:F>`));
-  container.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bww_giveaway_reroll_${target.id}`).setLabel('🔁 Neu ziehen').setStyle(ButtonStyle.Primary)));
-  try {
-    const channel = client.channels.cache.get(target.channelId) || await client.channels.fetch(target.channelId).catch(() => null);
-    if (channel) { const msg = await channel.messages.fetch(target.messageId).catch(() => null); if (msg) await msg.edit({ components: [container], flags: MessageFlags.IsComponentsV2 }); }
-  } catch {}
+  await updateGiveawayMessage(client, target);
   return winners;
 }
 
@@ -108,17 +123,10 @@ async function rerollGiveaway(client, id, actorId = null) {
   g.winnerHistory = [...new Set([...(g.winnerHistory || []), ...winners])];
   await recordDraw(g, winners, 'reroll');
   await recordGiveawayEvent(g, actorId, 'reroll', { winners, participantCount: g.entries.length });
-  const container = new ContainerBuilder().setAccentColor(0x5865F2);
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## 🔁 Giveaway Reroll\n**Preis:** ${g.prize}\n**Neue Gewinner:** ${winners.length ? winners.map(uid => `<@${uid}>`).join(', ') : 'Keine Teilnehmer übrig 😔'}`));
-  container.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bww_giveaway_reroll_${g.id}`).setLabel('🔁 Neu ziehen').setStyle(ButtonStyle.Primary)));
-  try {
-    const channel = client.channels.cache.get(g.channelId) || await client.channels.fetch(g.channelId).catch(() => null);
-    if (channel) { const msg = await channel.messages.fetch(g.messageId).catch(() => null); if (msg) await msg.edit({ components: [container], flags: MessageFlags.IsComponentsV2 }); }
-  } catch {}
   saveGiveaways(list);
+  await updateGiveawayMessage(client, g);
   return { ok: true, winners };
 }
-
 
 async function deleteGiveaway(client, id, actorId = null, guildId = null) {
   const list = loadGiveaways();

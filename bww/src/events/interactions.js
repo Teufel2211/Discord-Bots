@@ -135,7 +135,7 @@ module.exports = async (interaction, client) => {
   }
   if (interaction.isButton() && interaction.customId.startsWith('bww_giveaway_')) {
     const parts = interaction.customId.split('_'); const action = parts[2]; const id = parts.slice(3).join('_');
-    if (!['join', 'leave', 'end', 'reroll'].includes(action)) return;
+    if (!['join', 'leave'].includes(action)) return;
     const list = loadGiveaways(); const g = list.find(x => x.id === id);
     if (action === 'join') {
       if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
@@ -155,19 +155,7 @@ module.exports = async (interaction, client) => {
       await updateGiveawayMessage(client, g);
       return interaction.reply({ content: '👋 Du hast das Giveaway verlassen.', ...EPHEMERAL });
     }
-    if (action === 'end' || action === 'reroll') {
-      if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway nicht verwalten.', ...EPHEMERAL });
-      if (action === 'end') {
-        if (!g || !g.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
-        const winners = await finalizeGiveaway(client, g, interaction.user.id);
-        return interaction.reply({ content: winners.length ? `✅ Giveaway beendet. Gewinner: ${winners.map(w => `<@${w}>`).join(', ')}` : '✅ Giveaway beendet. Keine Teilnehmer.', ...EPHEMERAL });
-      } else {
-        const res = await rerollGiveaway(client, id, interaction.user.id);
-        if (!res.ok) return interaction.reply({ content: `❌ ${res.error}`, ...EPHEMERAL });
-        const winText = res.winners.length ? res.winners.map(w => `<@${w}>`).join(', ') : 'Keine Teilnehmer übrig 😔';
-        return interaction.reply({ content: `🔁 Neu gezogen: ${winText}`, ...EPHEMERAL });
-      }
-    }
+
   }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('bww_selfroles_')) {
     const messageId = interaction.customId.slice('bww_selfroles_'.length);
@@ -1299,6 +1287,26 @@ module.exports = async (interaction, client) => {
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setPlaceholder(placeholder).setRequired(required).setMaxLength(max))
       ));
       return interaction.showModal(modal);
+    }
+    if (subcommand === 'cancel' || subcommand === 'reroll') {
+      if (!hasGiveawayManagePermission(interaction, config)) {
+        return interaction.reply({ content: '❌ Du darfst Giveaways nicht verwalten.', ...EPHEMERAL });
+      }
+      const id = interaction.options.getString('id', true).trim();
+      const giveaway = loadGiveaways().find(item => item.id === id && String(item.guildId) === String(interaction.guildId));
+      if (!giveaway) return interaction.reply({ content: '❌ Giveaway nicht gefunden oder gehört zu einem anderen Server.', ...EPHEMERAL });
+
+      if (subcommand === 'cancel') {
+        if (!giveaway.active) return interaction.reply({ content: '❌ Dieses Giveaway ist bereits beendet.', ...EPHEMERAL });
+        const winners = await finalizeGiveaway(client, giveaway, interaction.user.id);
+        const winnerText = winners.length ? winners.map(userId => `<@${userId}>`).join(', ') : 'Keine Teilnehmer.';
+        return interaction.reply({ content: `✅ Giveaway wurde sofort beendet. Gewinner: ${winnerText}`, ...EPHEMERAL });
+      }
+
+      const result = await rerollGiveaway(client, id, interaction.user.id);
+      if (!result.ok) return interaction.reply({ content: '❌ ' + result.error, ...EPHEMERAL });
+      const winnerText = result.winners.length ? result.winners.map(userId => `<@${userId}>`).join(', ') : 'Keine weiteren Teilnehmer.';
+      return interaction.reply({ content: `🔁 Neue Gewinner gezogen: ${winnerText}`, ...EPHEMERAL });
     }
     if (subcommand === 'protokoll') {
       if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway-Protokoll nicht einsehen.', ...EPHEMERAL });
