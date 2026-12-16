@@ -76,6 +76,49 @@ module.exports = async (interaction, client) => {
     return interaction.respond([]);
   }
   const config = await getGuildSettings(interaction.guildId);
+  if (interaction.isButton() && interaction.customId === 'bww_giveaway_create_open') {
+    const modal = new ModalBuilder().setCustomId('bww_giveaway_create_modal').setTitle('Giveaway konfigurieren');
+    const fields = [
+      ['prize','Gewinn / Preis',TextInputStyle.Short,'Was wird verlost?',true,100],
+      ['duration','Laufzeit',TextInputStyle.Short,'z. B. 30m, 2h, 3d',true,30],
+      ['winners','Anzahl der Gewinner',TextInputStyle.Short,'Zahl zwischen 1 und 100',true,3],
+      ['conditions','Teilnahmebedingungen',TextInputStyle.Paragraph,'Optionale zusätzliche Bedingungen',false,500],
+      ['requirements','Zusatzregeln',TextInputStyle.Paragraph,'Kontoalter in Tagen: 0\\nServeralter in Tagen: 0\\nBonuslose: 0',false,300]
+    ];
+    modal.addComponents(...fields.map(([id,label,style,placeholder,required,max]) =>
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setPlaceholder(placeholder).setRequired(required).setMaxLength(max))
+    ));
+    return interaction.showModal(modal);
+  }
+  if (interaction.isModalSubmit() && interaction.customId === 'bww_giveaway_create_modal') {
+    try {
+      const prize = interaction.fields.getTextInputValue('prize').trim();
+      const durationText = interaction.fields.getTextInputValue('duration').trim().toLowerCase();
+      const winners = Number(interaction.fields.getTextInputValue('winners'));
+      const conditions = interaction.fields.getTextInputValue('conditions') || '';
+      const durationMatch = durationText.match(/^(\\d+)\\s*(s|m|min|h|d|w)?$/);
+      if (!durationMatch) return interaction.reply({ content: '❌ Ungültige Laufzeit. Beispiele: 30m, 2h, 3d.', ...EPHEMERAL });
+      const unitMs = { s:1000, m:60000, min:60000, h:3600000, d:86400000, w:604800000 };
+      const durationMs = Number(durationMatch[1]) * (unitMs[durationMatch[2] || 's']);
+      if (durationMs < 60000 || durationMs > 2592000000) return interaction.reply({ content: '❌ Die Laufzeit muss zwischen 1 Minute und 30 Tagen liegen.', ...EPHEMERAL });
+      if (!Number.isInteger(winners) || winners < 1 || winners > 100) return interaction.reply({ content: '❌ Die Gewinnerzahl muss zwischen 1 und 100 liegen.', ...EPHEMERAL });
+      const requirementText = interaction.fields.getTextInputValue('requirements') || '';
+      const readNumber = (label) => {
+        const match = requirementText.match(new RegExp(label + ':\\s*(\\d+)', 'i'));
+        return match ? Number(match[1]) : 0;
+      };
+      const bonusEntries = readNumber('Bonuslose');
+      const created = await startGiveaway(interaction.channel, prize, durationMs, winners, {
+        guildId: interaction.guildId, createdBy: interaction.user.id, conditions,
+        minAccountAgeDays: readNumber('Kontoalter in Tagen'),
+        minServerAgeDays: readNumber('Serveralter in Tagen'),
+        bonusEntries
+      });
+      return interaction.reply({ content: '✅ Giveaway gestartet! ID: `' + created.id + '`', ...EPHEMERAL });
+    } catch (error) {
+      return interaction.reply({ content: '❌ Giveaway konnte nicht erstellt werden: ' + error.message, ...EPHEMERAL });
+    }
+  }
   if (interaction.isButton() && interaction.customId.startsWith('bww_selfrole_')) {
     const parts = interaction.customId.slice('bww_selfrole_'.length).split('_');
     const panelKey = parts.shift();
@@ -1277,22 +1320,31 @@ module.exports = async (interaction, client) => {
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
   if (command === 'giveaway') {
-    const prize = interaction.options.getString('preis', true); const winners = Math.max(1, interaction.options.getInteger('gewinner') || 1); const durationMs = interaction.options.getInteger('dauer') * 1000 || 60000;
-    try {
-      const requiredRole = interaction.options.getRole('pflichtrolle');
-      const bonusRole = interaction.options.getRole('bonusrolle');
-      const bonusEntries = interaction.options.getInteger('bonuslose') || 0;
-      if (bonusEntries > 0 && !bonusRole) return interaction.reply({ content: '❌ Für Bonuslose musst du auch eine Bonusrolle auswählen.', ...EPHEMERAL });
-      const created = await startGiveaway(interaction.channel, prize, durationMs, winners, {
-        guildId: interaction.guildId, createdBy: interaction.user.id,
-        conditions: interaction.options.getString('bedingungen') || '',
-        requiredRoleId: requiredRole?.id || '',
-        minAccountAgeDays: interaction.options.getInteger('kontoalter') || 0,
-        minServerAgeDays: interaction.options.getInteger('serveralter') || 0,
-        bonusRoleId: bonusRole?.id || '', bonusEntries
+    const subcommand = interaction.options.getSubcommand();
+    if (subcommand === 'create') {
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('bww_giveaway_create_open').setLabel('Giveaway konfigurieren').setStyle(ButtonStyle.Primary).setEmoji('🎁')
+      );
+      const info = new ContainerBuilder().addTextDisplayComponents(
+        new TextDisplayBuilder().setContent('## 🎉 Giveaway erstellen\nHier startest du den Assistenten. Über das nächste Fenster legst du Gewinn, Laufzeit, Gewinnerzahl und Teilnahmebedingungen fest.')
+      ).addActionRowComponents(row);
+      return interaction.reply({ components: [info], flags: EPHEMERAL_V2 });
+    }
+    if (subcommand === 'protokoll') {
+      if (!hasGiveawayManagePermission(interaction, config)) return interaction.reply({ content: '❌ Du darfst das Giveaway-Protokoll nicht einsehen.', ...EPHEMERAL });
+      const id = interaction.options.getString('id', true).trim();
+      const events = await getGiveawayAudit(interaction.guildId, id);
+      if (!events.length) return interaction.reply({ content: '📭 Für diese Giveaway-ID wurde kein Protokoll gefunden.', ...EPHEMERAL });
+      const labels = { created: 'Erstellt', joined: 'Teilnahme', left: 'Teilnahme zurückgezogen', ended: 'Beendet', reroll: 'Neuziehung' };
+      const lines = events.map(event => {
+        const when = Math.floor(new Date(event.created_at).getTime() / 1000);
+        const actor = event.actor_id ? '<@' + event.actor_id + '>' : 'System';
+        const detail = event.event_type === 'joined' ? ' · Lose: ' + (event.details?.entryCount || 1) :
+          event.event_type === 'ended' || event.event_type === 'reroll' ? ' · Gewinner: ' + ((event.details?.winners || []).map(id => '<@' + id + '>').join(', ') || 'Keine') : '';
+        return '• <t:' + when + ':f> — **' + (labels[event.event_type] || event.event_type) + '** — ' + actor + detail;
       });
-      return interaction.reply({ content: '✅ Giveaway gestartet! ID: `' + created.id + '`', ...EPHEMERAL });
-    } catch (err) { return interaction.reply({ content: `❌ Giveaway fehlgeschlagen: ${err.message}`, ...EPHEMERAL }); }
+      return interaction.reply({ content: ('## Giveaway-Protokoll · ' + id + '\\n' + lines.join('\\n')).slice(0, 1900), ...EPHEMERAL });
+    }
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
   if (command === 'giveaway-protokoll') {
