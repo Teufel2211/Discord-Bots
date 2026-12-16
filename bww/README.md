@@ -1,6 +1,6 @@
 # BWW – Bundeswehr Waldstädt Discord-Bot
 
-Der BWW-Bot ist der Discord-Bot für **Bundeswehr Waldstädt**. Er bündelt Nachrichten, Moderation, Verifizierung, Giveaways, Umfragen, benutzerdefinierte Panels und Serverstatus in einem Bot.
+Der BWW-Bot ist der Discord-Bot für **Bundeswehr Waldstädt**. Er bündelt Nachrichten, Moderation, Verifizierung, Umfragen, benutzerdefinierte Panels und Serverstatus in einem Bot.
 
 > **Wichtig:** Nachrichten, Panels, Statusmeldungen und weitere gestaltete Bot-Ausgaben verwenden Discord **Components V2**. Der Bot setzt dafür keine klassischen Discord-Embeds ein.
 
@@ -243,24 +243,6 @@ Das Einheiten-System bildet die Organisationsstruktur **Kompanie → Zug → Gru
 - Pro Einheit gibt es jeweils höchstens einen Leiter und einen Stellvertreter.
 - Änderungen werden im Audit-Protokoll `bww_unit_audit_logs` erfasst.
 
-### Giveaways
-
-| Command | Beschreibung |
-|---|---|
-| `/giveaway` | Startet ein Giveaway mit Preis, Laufzeit, Gewinneranzahl und optionalen Teilnahmebedingungen. |
-| `/giveaway-protokoll` | Zeigt die letzten 50 protokollierten Ereignisse eines Giveaways anhand seiner ID. |
-
-Unterstützte Teilnahmebedingungen:
-- Freitext mit zusätzlichen Bedingungen, der im Giveaway-Panel angezeigt wird.
-- Erforderliche Discord-Rolle.
-- Mindestalter des Discord-Kontos in Tagen.
-- Mindestzeit auf dem Discord-Server in Tagen.
-- Bonusrolle mit zusätzlichen Losen (bis zu 20 Bonuslose).
-
-Teilnehmer können über die Schaltflächen teilnehmen oder ihre Teilnahme zurückziehen. Die Teilnahmebedingungen werden beim Beitritt geprüft. Bonuslose werden bei der Gewinnerziehung gewichtet; ein Teilnehmer kann pro Ziehung höchstens einmal gewinnen. Giveaways enden automatisch nach Ablauf oder können von berechtigten Mitarbeitern vorzeitig beendet werden. Nach dem Ende ist eine Neuziehung möglich, bei der bereits gezogene Gewinner ausgeschlossen werden.
-
-Giveaways werden weiterhin lokal in `bww/config/giveaways.json` geführt, zusätzlich aber in den vorhandenen Supabase-Tabellen gespiegelt. Teilnahmen, Gewinner und Ziehungen werden dort gespeichert. Das Ereignisprotokoll liegt in `bww_giveaway_audit_events`. Bei einem Neustart prüft der Scheduler aktive Giveaways und beendet abgelaufene Verlosungen.
-
 ### Festes Bot-Profil
 
 Die offizielle Profilbeschreibung des Bots ist fest vorgegeben und wird nicht über Slash-Commands verändert:
@@ -324,7 +306,7 @@ Serverseitig benötigt das Vercel-Projekt `SUPABASE_URL` und `SUPABASE_SECRET_KE
 - Raid Protection, Join-Schwellen und Lockdown-Protokoll
 - Components-V2-Embeds senden und gespeicherte Nachrichten bearbeiten
 - DM-Versand mit Antwortweiterleitung an den anfragenden Mitarbeiter
-- Giveaways, Einstellungen und Aktionsprotokoll
+- Einstellungen und Aktionsprotokoll
 
 Der Bot muss online sein, damit Nachrichten, Embeds, DM-Dialoge und Lockdown-Aktionen aus dem Dashboard ausgeführt werden.
 
@@ -359,7 +341,6 @@ Es gibt zwei Ebenen:
 
 Wichtige Sonderfälle:
 - `/nachricht-wiederholen` ist zusätzlich ausdrücklich auf Administratoren beschränkt.
-- Giveaway-Verwaltungsaktionen (vorzeitiges Beenden und erneute Ziehung) benötigen Administratorrechte oder eine für `giveaway` freigeschaltete Rolle.
 - Setup-Commands können nur Administratoren verwenden.
 
 Die Bot-Rolle muss in der Discord-Rollenhierarchie oberhalb der Rollen liegen, die der Bot vergeben oder entfernen soll.
@@ -409,7 +390,6 @@ Folgende Dateien werden vom Bot zur Laufzeit verwendet beziehungsweise angelegt:
 | Datei | Inhalt |
 |---|---|
 | `bww/config/panels.json` | Gespeicherte Custom-Panels und zugehörige Nachrichten-IDs |
-| `bww/config/giveaways.json` | Lokaler Giveaways-Zustand; wichtige Einträge werden zusätzlich in Supabase gespiegelt |
 
 Diese Dateien enthalten Laufzeitdaten. Bei Backups müssen sie zusammen mit der Supabase-Konfiguration berücksichtigt werden. Sie sollten nicht versehentlich durch Deployments oder Synchronisationen überschrieben werden.
 
