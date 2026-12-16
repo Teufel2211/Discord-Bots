@@ -79,6 +79,7 @@ module.exports = async (interaction, client) => {
   if (interaction.isModalSubmit() && interaction.customId === 'bww_giveaway_create_modal') {
     try {
       const prize = interaction.fields.getTextInputValue('prize').trim();
+      const description = interaction.fields.getTextInputValue('description').trim();
       const durationText = interaction.fields.getTextInputValue('duration').trim().toLowerCase();
       const winners = Number(interaction.fields.getTextInputValue('winners'));
       const durationMatch = durationText.match(/^(\d+)\s*(s|m|min|h|d|w)?$/);
@@ -87,7 +88,7 @@ module.exports = async (interaction, client) => {
       const durationMs = Number(durationMatch[1]) * unitMs[durationMatch[2] || 's'];
       if (durationMs < 60000 || durationMs > 2592000000) return interaction.reply({ content: '❌ Die Laufzeit muss zwischen 1 Minute und 30 Tagen liegen.', ...EPHEMERAL });
       if (!Number.isInteger(winners) || winners < 1 || winners > 100) return interaction.reply({ content: '❌ Die Gewinnerzahl muss zwischen 1 und 100 liegen.', ...EPHEMERAL });
-      const created = await startGiveaway(interaction.channel, prize, durationMs, winners, { guildId: interaction.guildId, createdBy: interaction.user.id });
+      const created = await startGiveaway(interaction.channel, prize, durationMs, winners, { guildId: interaction.guildId, createdBy: interaction.user.id, description });
       return interaction.reply({ content: '✅ Giveaway gestartet! ID: `' + created.id + '`', ...EPHEMERAL });
     } catch (error) {
       return interaction.reply({ content: '❌ Giveaway konnte nicht erstellt werden: ' + error.message, ...EPHEMERAL });
@@ -1279,7 +1280,8 @@ module.exports = async (interaction, client) => {
     if (subcommand === 'create') {
       const modal = new ModalBuilder().setCustomId('bww_giveaway_create_modal').setTitle('Giveaway erstellen');
       const fields = [
-        ['prize', 'Gewinn / Preis', TextInputStyle.Short, 'Was wird verlost?', true, 100],
+        ['prize', 'Titel des Giveaways', TextInputStyle.Short, 'z. B. 1000 Robux oder Gaming-PC', true, 100],
+        ['description', 'Text unter dem Titel (optional)', TextInputStyle.Paragraph, 'Weitere Infos, Teilnahmehinweise oder Details …', false, 1000],
         ['duration', 'Laufzeit', TextInputStyle.Short, 'z. B. 30m, 2h, 3d', true, 30],
         ['winners', 'Anzahl der Gewinner', TextInputStyle.Short, 'Zahl zwischen 1 und 100', true, 3]
       ];
