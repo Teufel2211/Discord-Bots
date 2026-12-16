@@ -36,7 +36,7 @@ async function setupHoneypot(guild, channel, actorId) {
 }
 
 async function handleHoneypotMessage(message) {
-  if (!message.guild || message.author?.bot || !message.member) return false;
+  if (!message.guild || !message.author || message.author.id === message.client.user?.id || !message.member) return false;
   const settings = await getGuildSettings(message.guild.id);
   const config = settings.honeypot || {};
   if (!config.enabled || !config.channelId || message.channelId !== config.channelId) return false;
