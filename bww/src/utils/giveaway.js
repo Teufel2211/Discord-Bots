@@ -28,7 +28,7 @@ function giveawayContainer(g) {
       `**Hosted by:** ${g.createdBy ? `<@${g.createdBy}>` : 'Unbekannt'}`,
       `**Entries:** ${(g.entries || []).length}`
     ];
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\\n')));
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`bww_giveaway_join_${g.id}`).setLabel('🎉 Teilnehmen').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`bww_giveaway_leave_${g.id}`).setLabel('❌ Verlassen').setStyle(ButtonStyle.Danger),
@@ -49,7 +49,7 @@ function giveawayContainer(g) {
     `**Entries:** ${(g.entries || []).length}`,
     `**Winners:** ${winnerText}`
   ];
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\\n')));
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
   container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# <t:${endedTimestamp}:F>`));
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
