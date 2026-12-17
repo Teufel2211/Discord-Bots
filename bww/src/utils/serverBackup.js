@@ -235,9 +235,13 @@ async function mapPermissionOverwrites(overwrites, sourceGuildId, guild, roleMap
 async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', preserveChannelId = null } = {}) {
   if (!['merge', 'exact'].includes(mode)) throw new Error('Unbekannter Wiederherstellungsmodus.');
   await Promise.all([guild.roles.fetch(), guild.channels.fetch(), guild.emojis.fetch(), guild.stickers.fetch()]);
-  const response = await fetch(attachmentUrl);
-  if (!response.ok) throw new Error('Die Backup-Datei konnte nicht heruntergeladen werden.');
-  const raw = Buffer.from(await response.arrayBuffer());
+  let raw;
+  if (Buffer.isBuffer(attachmentUrl)) raw = attachmentUrl;
+  else {
+    const response = await fetch(attachmentUrl);
+    if (!response.ok) throw new Error('Die Backup-Datei konnte nicht heruntergeladen werden.');
+    raw = Buffer.from(await response.arrayBuffer());
+  }
   if (raw.length > MAX_BACKUP_BYTES) throw new Error('Die Backup-Datei ist größer als 24 MB.');
   let json;
   try {
