@@ -230,12 +230,18 @@ const commands = [
     { name: 'mitglieder', description: 'Mitglieder, Nicknames und Rollenmitgliedschaften sichern (Standard: ja)', type: 5, required: false },
     { name: 'weitere_daten', description: 'Einladungen, Events, Bans, Webhooks und AutoMod sichern (Standard: ja)', type: 5, required: false }
   ]},
-  { name: 'server-restore', description: 'Stellt Serverstruktur wieder her; exakt löscht zusätzliche Rollen und Kanäle.', options: [
-    { name: 'datei', description: 'JSON-Backup-Datei', type: 11, required: true },
+  { name: 'server-restore', description: 'Wählt ein gespeichertes Server-Backup zur Wiederherstellung aus.', options: [
     { name: 'modus', description: 'Abgleichen oder exakt spiegeln (löscht zusätzliche Rollen/Kanäle)', type: 3, required: true, choices: [
       { name: 'Abgleichen – nichts löschen', value: 'merge' },
       { name: 'Exakt – zusätzliche Rollen und Kanäle löschen', value: 'exact' }
     ] }
+  ]},
+  { name: 'server-backup-plan', description: 'Aktiviert oder deaktiviert automatische Server-Backups.', options: [
+    { name: 'aktiv', description: 'Zeitplan aktivieren oder deaktivieren', type: 5, required: true },
+    { name: 'intervall', description: 'Wie oft automatisch gesichert wird', type: 3, required: false, choices: [{ name: 'Täglich', value: 'daily' }, { name: 'Wöchentlich', value: 'weekly' }] },
+    { name: 'nachrichten', description: 'Nachrichtenverläufe mitsichern', type: 5, required: false },
+    { name: 'mitglieder', description: 'Mitglieder und Rollenmitgliedschaften sichern', type: 5, required: false },
+    { name: 'weitere_daten', description: 'Einladungen, Events, Bans und Webhooks sichern', type: 5, required: false }
   ]},
 
 ];
