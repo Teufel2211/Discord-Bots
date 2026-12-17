@@ -587,6 +587,7 @@ module.exports = async (interaction, client) => {
           '• Nachrichten archiviert: **' + backup.summary.messages + '**\n' +
           '• Mitglieder erfasst: **' + backup.summary.members + '**\n' +
           '• Einladungen: **' + backup.summary.invites + '** · Events: **' + backup.summary.events + '** · Bans: **' + backup.summary.bans + '**\n' +
+          'Speicherort: **' + (stored.storage === 'supabase' ? 'Supabase Storage' : 'KataBump (lokal)') + '**\n' +
           'Enthalten sind zusätzlich Rollen, Kanalstruktur, Berechtigungen, Emojis, Sticker, Servergrafiken, unterstützte Servereinstellungen und BWW-Guild-Konfiguration.\n' +
           'Nachrichten werden beim Restore als geschütztes JSON-Archiv bereitgestellt; sie werden nicht mit ursprünglicher Discord-Autorschaft neu veröffentlicht. Einladungen erhalten beim Restore neue Codes. Bewahre die Datei sicher auf.' + captureWarnings,
         files: [attachment]
@@ -638,31 +639,6 @@ module.exports = async (interaction, client) => {
     }
   }
 
-      const warningText = result.warnings.length
-        ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n')
-        : '';
-      return interaction.editReply({
-        content: '✅ **Backup-Wiederherstellung abgeschlossen.**\n' +
-          '• Rollen erstellt: **' + result.roles + '**\n' +
-          '• Kanäle/Kategorien erstellt: **' + result.channels + '**\n' +
-          '• Emojis wiederhergestellt: **' + result.emojis + '**\n' +
-          '• Sticker wiederhergestellt: **' + result.stickers + '**\n' +
-          '• Aktualisiert: **' + result.updated + '**\n' +
-          '• Bereits vorhanden/übersprungen: **' + result.skipped + '**\n' +
-          '• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n' +
-          '• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**\n' +
-          '• Mitglieder wiederhergestellt: **' + (result.restoredMembers || 0) + '** (übersprungen: **' + (result.skippedMembers || 0) + '** )\n' +
-          '• Nachrichten archiviert: **' + (result.archivedMessages || 0) + '** in **' + (result.archiveChannels || 0) + '** Archivkanälen\n' +
-          '• Neue Einladungen: **' + (result.restoredInvites || 0) + '** · Events: **' + (result.restoredEvents || 0) + '** · Bans: **' + (result.restoredBans || 0) + '**\n' +
-          '• AutoMod-Regeln: **' + (result.restoredAutoModRules || 0) + '** · Webhooks: **' + (result.restoredWebhooks || 0) + '**' +
-          warningText +
-          '\n\n' + (mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit alle Backup-Rollen und -Kanäle erfolgreich wiederhergestellt werden konnten. Der Kanal dieses Restore-Aufrufs bleibt zur Rückmeldung bestehen.' : 'Abgleich-Modus: Vorhandene Elemente werden nicht gelöscht; passende Rollen und Kanäle werden aktualisiert.') + ' Nachrichten sind als geschützte Exportdateien verfügbar; Mitglieder werden nur übernommen, wenn ihre Discord-IDs auf dem Zielserver vorhanden sind. Einladungen erhalten neue Codes. Discord-interne IDs und Originalnachrichten können nicht 1:1 rekonstruiert werden.'
-      });
-    } catch (error) {
-      console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
-      return interaction.editReply({ content: '❌ Wiederherstellung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
-    }
-  }
   if (command === 'welcome-bild') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen das Willkommensbild ändern.', ...EPHEMERAL });
     const uploaded = interaction.options.getAttachment('bild', true);
