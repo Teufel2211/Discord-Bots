@@ -79,7 +79,8 @@ function mergeSettings(value) {
       panels: parsed.roleRequests?.panels && typeof parsed.roleRequests.panels === 'object' && !Array.isArray(parsed.roleRequests.panels) ? parsed.roleRequests.panels : {},
       pending: parsed.roleRequests?.pending && typeof parsed.roleRequests.pending === 'object' && !Array.isArray(parsed.roleRequests.pending) ? parsed.roleRequests.pending : {}
     },
-    recurringMessages: Array.isArray(parsed.recurringMessages) ? parsed.recurringMessages : []
+    recurringMessages: Array.isArray(parsed.recurringMessages) ? parsed.recurringMessages : [],
+    backupSchedule: parsed.backupSchedule && typeof parsed.backupSchedule === 'object' ? parsed.backupSchedule : { enabled: false }
   };
 }
 
