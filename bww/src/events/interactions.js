@@ -13,7 +13,9 @@ const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
-const { createServerBackup, restoreServerBackup, MAX_BACKUP_BYTES } = require('../utils/serverBackup');
+const { createServerBackup, restoreServerBackup } = require('../utils/serverBackup');
+const { saveServerBackup, listServerBackups, getServerBackup } = require('../utils/serverBackupStorage');
+const backupRestoreSelections = new Map();
 const { setupHoneypot } = require('../utils/honeypot');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
@@ -198,6 +200,25 @@ module.exports = async (interaction, client) => {
       components: [buildEmbedColorMenu()],
       ...EPHEMERAL
     });
+  }
+  if (interaction.isStringSelectMenu() && interaction.customId === 'bww_backup_restore_select') {
+    const key = String(interaction.guildId) + ':' + String(interaction.user.id);
+    const selection = backupRestoreSelections.get(key);
+    if (!selection) return interaction.reply({ content: '❌ Diese Backup-Auswahl ist abgelaufen. Starte /server-restore erneut.', ...EPHEMERAL });
+    const index = Number(interaction.values?.[0]);
+    const backup = selection.backups[index];
+    if (!backup) return interaction.reply({ content: '❌ Das ausgewählte Backup wurde nicht gefunden.', ...EPHEMERAL });
+    backupRestoreSelections.delete(key);
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const buffer = await getServerBackup(interaction.guildId, backup.filename, backup.storage);
+      const result = await restoreServerBackup(interaction.guild, buffer, { mode: selection.mode, preserveChannelId: interaction.channelId });
+      const warningText = result.warnings.length ? '\\n\\n**Hinweise (' + result.warnings.length + '):**\\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\\n') : '';
+      return interaction.editReply({ content: '✅ **Backup-Wiederherstellung abgeschlossen.**\\nBackup: **' + backup.filename + '**\\nSpeicher: **' + (backup.storage === 'supabase' ? 'Supabase' : 'KataBump') + '**\\n• Rollen erstellt: **' + result.roles + '**\\n• Kanäle/Kategorien erstellt: **' + result.channels + '**\\n• Emojis wiederhergestellt: **' + result.emojis + '**\\n• Sticker wiederhergestellt: **' + result.stickers + '**\\n• Aktualisiert: **' + result.updated + '**\\n• Übersprungen: **' + result.skipped + '**\\n• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\\n• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' + warningText + '\\n\\n' + (selection.mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit die Wiederherstellung vollständig war.' : 'Abgleich-Modus: Zusätzliche Rollen und Kanäle bleiben erhalten.') });
+    } catch (error) {
+      console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
+      return interaction.editReply({ content: '❌ Wiederherstellung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
+    }
   }
   if (interaction.isStringSelectMenu() && interaction.customId === 'bww_embed_color') {
     const key = embedDraftKey(interaction.guildId, interaction.user.id);
@@ -556,6 +577,7 @@ module.exports = async (interaction, client) => {
         }
       });
       const filename = 'BWW-Server-Backup-' + interaction.guild.id + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json.gz';
+      const stored = await saveServerBackup(interaction.guildId, filename, backup.buffer, backup.summary);
       const attachment = new AttachmentBuilder(backup.buffer, { name: filename, description: 'BWW Discord-Server-Backup' });
       const captureWarnings = backup.summary.warnings.length
         ? '\n\n**Sicherungshinweise:**\n' + backup.summary.warnings.slice(0, 6).map(item => '• ' + item).join('\n')
@@ -576,12 +598,46 @@ module.exports = async (interaction, client) => {
   }
   if (command === 'server-restore') {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen ein Server-Backup wiederherstellen.', ...EPHEMERAL });
-    const file = interaction.options.getAttachment('datei', true);
-    if (file.size > MAX_BACKUP_BYTES) return interaction.reply({ content: '❌ Die Backup-Datei darf maximal 24 MB groß sein.', ...EPHEMERAL });
+    const mode = interaction.options.getString('modus', true);
     await interaction.deferReply({ ...EPHEMERAL });
     try {
-      const mode = interaction.options.getString('modus', true);
-      const result = await restoreServerBackup(interaction.guild, file.url, { mode, preserveChannelId: interaction.channelId });
+      const backups = await listServerBackups(interaction.guildId);
+      if (!backups.length) return interaction.editReply({ content: '📭 Für diesen Server wurden noch keine gespeicherten Backups gefunden. Erstelle zuerst mit /server-backup eine Sicherung.' });
+      backupRestoreSelections.set(String(interaction.guildId) + ':' + String(interaction.user.id), { backups, mode });
+      const menu = new StringSelectMenuBuilder().setCustomId('bww_backup_restore_select').setPlaceholder('Backup zur Wiederherstellung auswählen …').setMinValues(1).setMaxValues(1).addOptions(backups.slice(0, 25).map((item, index) => ({
+        label: String(item.filename).slice(0, 100),
+        description: (item.storage === 'supabase' ? 'Supabase' : 'KataBump') + ' · ' + (item.createdAt ? new Date(item.createdAt).toLocaleString('de-DE') : 'Datum unbekannt') + ' · ' + (Number(item.size || 0) / 1024 / 1024).toFixed(1) + ' MB',
+        value: String(index)
+      })));
+      return interaction.editReply({ content: 'Wähle das Backup aus, das wiederhergestellt werden soll.\\nModus: **' + (mode === 'exact' ? 'Exakt (kann zusätzliche Rollen und Kanäle löschen)' : 'Abgleichen (löscht nichts)') + '**', components: [new ActionRowBuilder().addComponents(menu)] });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ Backup-Liste konnte nicht geladen werden: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
+  if (command === 'server-backup-plan') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Backup-Zeitpläne verwalten.', ...EPHEMERAL });
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      const config = await getGuildSettings(interaction.guildId);
+      const active = interaction.options.getBoolean('aktiv', true);
+      const interval = interaction.options.getString('intervall') || config.backupSchedule?.interval || 'daily';
+      const schedule = {
+        enabled: active,
+        interval,
+        nextRunAt: active ? new Date(Date.now() + (interval === 'weekly' ? 7 : 1) * 86400000).toISOString() : null,
+        includeMessages: interaction.options.getBoolean('nachrichten') ?? config.backupSchedule?.includeMessages ?? true,
+        includeMembers: interaction.options.getBoolean('mitglieder') ?? config.backupSchedule?.includeMembers ?? true,
+        includeExtended: interaction.options.getBoolean('weitere_daten') ?? config.backupSchedule?.includeExtended ?? true,
+        messageLimit: 1000
+      };
+      await saveGuildSettings(interaction.guildId, { ...config, backupSchedule: schedule }, interaction.user.id);
+      if (!active) return interaction.editReply({ content: '⏸️ Automatische Server-Backups wurden deaktiviert.' });
+      return interaction.editReply({ content: '✅ Automatische Server-Backups aktiviert.\\nIntervall: **' + (interval === 'weekly' ? 'Wöchentlich' : 'Täglich') + '**\\nNächstes Backup: <t:' + Math.floor(Date.parse(schedule.nextRunAt) / 1000) + ':F>\\nSpeicherung: Supabase Storage, bei Ausfall lokal auf KataBump.' });
+    } catch (error) {
+      return interaction.editReply({ content: '❌ Backup-Zeitplan konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 500) });
+    }
+  }
+
       const warningText = result.warnings.length
         ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n')
         : '';
