@@ -19,8 +19,42 @@ const { setupHoneypot } = require('../utils/honeypot');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
 const EPHEMERAL_V2 = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
+const embedModalDrafts = new Map();
+function embedDraftKey(guildId, userId) { return String(guildId) + ':' + String(userId); }
+function buildEmbedModal() {
+  const modal = new ModalBuilder().setCustomId('bww_embed_create_modal').setTitle('Components-V2-Embed erstellen');
+  const fields = [
+    ['title', 'Titel', TextInputStyle.Short, 'Überschrift des Embeds (optional)', false, 256],
+    ['text', 'Text / Inhalt', TextInputStyle.Paragraph, 'Schreibe hier den Inhalt deiner Nachricht …', true, 4000],
+    ['image', 'Bild-URL', TextInputStyle.Short, 'https://… (optional)', false, 1000],
+    ['thumbnail', 'Thumbnail-URL', TextInputStyle.Short, 'https://… (optional)', false, 1000],
+    ['color', 'Farbe (HEX)', TextInputStyle.Short, '#5865F2 (optional)', false, 7]
+  ];
+  modal.addComponents(...fields.map(([id, label, style, placeholder, required, max]) =>
+    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setPlaceholder(placeholder).setRequired(required).setMaxLength(max))
+  ));
+  return modal;
+}
+function buildEmbedFooterModal() {
+  const modal = new ModalBuilder().setCustomId('bww_embed_footer_modal').setTitle('Embed-Footer festlegen');
+  const footer = new TextInputBuilder().setCustomId('footer').setLabel('Footer (optional)').setStyle(TextInputStyle.Short).setPlaceholder('Text am unteren Rand …').setRequired(false).setMaxLength(1000);
+  modal.addComponents(new ActionRowBuilder().addComponents(footer));
+  return modal;
+}
 
 
+async function sendEmbedDraft(interaction, draft, key) {
+  try {
+    const payload = await persistEmbedImages(draft, interaction.guildId);
+    const container = embedV2(payload);
+    const message = await interaction.channel.send({ components: [container], flags: V2, allowedMentions: { parse: [] } });
+    await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: interaction.guildId, channel_id: interaction.channelId, message_id: message.id, payload, created_by: interaction.user.id }) });
+    embedModalDrafts.delete(key);
+    return interaction.reply({ content: '✅ Components-V2-Embed gesendet und für spätere Bearbeitung gespeichert. Nachrichten-ID: ' + message.id, ...EPHEMERAL });
+  } catch (err) {
+    return interaction.reply({ content: '❌ Components-V2-Embed konnte nicht gesendet werden: ' + err.message, ...EPHEMERAL });
+  }
+}
 function buildCommandHelpPage(page = 0) {
   const entries = [];
   for (const command of commands) {
@@ -108,6 +142,39 @@ module.exports = async (interaction, client) => {
     return interaction.respond([]);
   }
   const config = await getGuildSettings(interaction.guildId);
+  if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_create_modal') {
+    const key = embedDraftKey(interaction.guildId, interaction.user.id);
+    const previous = embedModalDrafts.get(key) || {};
+    const draft = {
+      title: interaction.fields.getTextInputValue('title').trim(),
+      description: interaction.fields.getTextInputValue('text').trim(),
+      image: interaction.fields.getTextInputValue('image').trim() || previous.image || '',
+      thumbnail: interaction.fields.getTextInputValue('thumbnail').trim(),
+      color: interaction.fields.getTextInputValue('color').trim(),
+      footer: ''
+    };
+    if (!draft.description) return interaction.reply({ content: '❌ Der Embed-Text darf nicht leer sein.', ...EPHEMERAL });
+    embedModalDrafts.set(key, draft);
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('bww_embed_send').setLabel('Embed ohne Footer senden').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('bww_embed_footer').setLabel('Footer hinzufügen').setStyle(ButtonStyle.Secondary)
+    );
+    return interaction.reply({ content: '✅ Deine Embed-Daten wurden übernommen. Du kannst jetzt optional einen Footer ergänzen oder das Embed direkt senden.', components: [row], ...EPHEMERAL });
+  }
+  if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_footer_modal') {
+    const key = embedDraftKey(interaction.guildId, interaction.user.id);
+    const draft = embedModalDrafts.get(key);
+    if (!draft) return interaction.reply({ content: '❌ Dein Embed-Entwurf ist abgelaufen. Starte /embed erneut.', ...EPHEMERAL });
+    draft.footer = interaction.fields.getTextInputValue('footer').trim();
+    return sendEmbedDraft(interaction, draft, key);
+  }
+  if (interaction.isButton() && ['bww_embed_send', 'bww_embed_footer'].includes(interaction.customId)) {
+    const key = embedDraftKey(interaction.guildId, interaction.user.id);
+    const draft = embedModalDrafts.get(key);
+    if (!draft) return interaction.reply({ content: '❌ Dein Embed-Entwurf ist nicht mehr verfügbar. Starte /embed erneut.', ...EPHEMERAL });
+    if (interaction.customId === 'bww_embed_footer') return interaction.showModal(buildEmbedFooterModal());
+    return sendEmbedDraft(interaction, draft, key);
+  }
   if (interaction.isModalSubmit() && interaction.customId === 'bww_giveaway_create_modal') {
     try {
       const prize = interaction.fields.getTextInputValue('prize').trim();
@@ -1072,27 +1139,15 @@ module.exports = async (interaction, client) => {
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
   if (command === 'embed') {
-    if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
-    const text = interaction.options.getString('text', true);
-    const title = interaction.options.getString('titel') || '';
     const attachment = interaction.options.getAttachment('bild');
-    let image = interaction.options.getString('bild_url') || '';
+    let attachmentUrl = '';
     if (attachment) {
-      try { image = await saveDiscordAttachment(attachment, interaction.guildId); }
+      try { attachmentUrl = await saveDiscordAttachment(attachment, interaction.guildId); }
       catch (err) { return interaction.reply({ content: '❌ Bild konnte nicht dauerhaft gespeichert werden: ' + err.message, ...EPHEMERAL }); }
     }
-    const thumbnail = interaction.options.getString('thumbnail') || '';
-    const color = interaction.options.getString('farbe') || '';
-    const footer = interaction.options.getString('footer') || '';
-    try {
-      const payload = await persistEmbedImages({ title, description: text, image, thumbnail, color, footer }, interaction.guildId);
-      const container = embedV2(payload);
-      const message = await interaction.channel.send({ components: [container], flags: V2, allowedMentions: { parse: [] } });
-      await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: interaction.guildId, channel_id: interaction.channelId, message_id: message.id, payload, created_by: interaction.user.id }) });
-      return interaction.reply({ content: '✅ Components-V2-Embed gesendet und für spätere Bearbeitung gespeichert. Nachrichten-ID: `' + message.id + '`', ...EPHEMERAL });
-    } catch (err) {
-      return interaction.reply({ content: `❌ Components-V2-Embed konnte nicht gesendet werden: ${err.message}`, ...EPHEMERAL });
-    }
+    const key = embedDraftKey(interaction.guildId, interaction.user.id);
+    embedModalDrafts.set(key, { image: attachmentUrl });
+    return interaction.showModal(buildEmbedModal());
   }
   if (command === 'nachricht') {
     const text = interaction.options.getString('text', true);
