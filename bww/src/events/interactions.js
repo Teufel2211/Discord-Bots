@@ -1,4 +1,4 @@
-const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, AttachmentBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, AttachmentBuilder, EmbedBuilder, ModalBuilder, LabelBuilder, FileUploadBuilder, TextInputBuilder, TextInputStyle, GatewayIntentBits, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { isAllowed, commands } = require('../commands');
 const { logCommand, publishCommandCatalog } = require('../utils/auditLogs');
 const { lookupDiscordUser, requestDiscordAccess, syncDiscordUser } = require('../utils/rover');
@@ -23,16 +23,19 @@ const embedModalDrafts = new Map();
 function embedDraftKey(guildId, userId) { return String(guildId) + ':' + String(userId); }
 function buildEmbedModal() {
   const modal = new ModalBuilder().setCustomId('bww_embed_create_modal').setTitle('Components-V2-Embed erstellen');
-  const fields = [
-    ['title', 'Titel', TextInputStyle.Short, 'Überschrift des Embeds (optional)', false, 256],
-    ['text', 'Text / Inhalt', TextInputStyle.Paragraph, 'Schreibe hier den Inhalt deiner Nachricht …', true, 4000],
-    ['image', 'Bild-URL', TextInputStyle.Short, 'https://… (optional)', false, 1000],
-    ['thumbnail', 'Thumbnail-URL', TextInputStyle.Short, 'https://… (optional)', false, 1000],
-    ['color', 'Farbe (HEX)', TextInputStyle.Short, '#5865F2 (optional)', false, 7]
-  ];
-  modal.addComponents(...fields.map(([id, label, style, placeholder, required, max]) =>
-    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setPlaceholder(placeholder).setRequired(required).setMaxLength(max))
-  ));
+  const title = new TextInputBuilder().setCustomId('title').setStyle(TextInputStyle.Short).setPlaceholder('Überschrift des Embeds (optional)').setRequired(false).setMaxLength(256);
+  const text = new TextInputBuilder().setCustomId('text').setStyle(TextInputStyle.Paragraph).setPlaceholder('Schreibe hier den Inhalt deiner Nachricht …').setRequired(true).setMaxLength(4000);
+  const color = new TextInputBuilder().setCustomId('color').setStyle(TextInputStyle.Short).setPlaceholder('#5865F2 (optional)').setRequired(false).setMaxLength(7);
+  const imageUpload = new FileUploadBuilder().setCustomId('image_upload').setMinValues(0).setMaxValues(1).setRequired(false);
+  const thumbnailUpload = new FileUploadBuilder().setCustomId('thumbnail_upload').setMinValues(0).setMaxValues(1).setRequired(false);
+
+  modal.addLabelComponents(
+    new LabelBuilder().setLabel('Titel').setDescription('Optionale Überschrift').setTextInputComponent(title),
+    new LabelBuilder().setLabel('Text / Inhalt').setDescription('Der Text deiner Embed-Nachricht').setTextInputComponent(text),
+    new LabelBuilder().setLabel('Großes Bild').setDescription('Bild direkt vom PC oder Handy auswählen (optional)').setFileUploadComponent(imageUpload),
+    new LabelBuilder().setLabel('Thumbnail').setDescription('Kleines Vorschaubild direkt hochladen (optional)').setFileUploadComponent(thumbnailUpload),
+    new LabelBuilder().setLabel('Farbe (HEX)').setDescription('Optionale Farbe, z. B. #5865F2').setTextInputComponent(color)
+  );
   return modal;
 }
 function buildEmbedFooterModal() {
@@ -145,11 +148,21 @@ module.exports = async (interaction, client) => {
   if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_create_modal') {
     const key = embedDraftKey(interaction.guildId, interaction.user.id);
     const previous = embedModalDrafts.get(key) || {};
+    const imageAttachment = interaction.fields.getUploadedFiles('image_upload')?.first();
+    const thumbnailAttachment = interaction.fields.getUploadedFiles('thumbnail_upload')?.first();
+    let image = previous.image || '';
+    let thumbnail = '';
+    try {
+      if (imageAttachment) image = await saveDiscordAttachment(imageAttachment, interaction.guildId);
+      if (thumbnailAttachment) thumbnail = await saveDiscordAttachment(thumbnailAttachment, interaction.guildId);
+    } catch (error) {
+      return interaction.reply({ content: '❌ Bild konnte nicht dauerhaft gespeichert werden: ' + error.message, ...EPHEMERAL });
+    }
     const draft = {
       title: interaction.fields.getTextInputValue('title').trim(),
       description: interaction.fields.getTextInputValue('text').trim(),
-      image: interaction.fields.getTextInputValue('image').trim() || previous.image || '',
-      thumbnail: interaction.fields.getTextInputValue('thumbnail').trim(),
+      image,
+      thumbnail,
       color: interaction.fields.getTextInputValue('color').trim(),
       footer: ''
     };
