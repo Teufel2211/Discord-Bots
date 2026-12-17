@@ -3,7 +3,7 @@ const path = require('node:path');
 
 const BUCKET = 'bww-server-backups';
 const ROOT = path.resolve(process.env.BWW_BACKUP_DIR || path.join(process.cwd(), 'data', 'server-backups'));
-const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\\/$/, '');
+const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || '';
 
 function safeName(value) {
