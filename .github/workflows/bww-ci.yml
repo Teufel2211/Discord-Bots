@@ -1,0 +1,26 @@
+name: BWW CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  bww-tests:
+    name: Syntax- und Command-Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Abhängigkeiten installieren
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Tests ausführen
+        run: npm run ci

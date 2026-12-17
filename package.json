@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node bot-sync.js",
     "start:all": "node start-all.js",
-    "start:servercore": "node servercore/start.js"
+    "start:servercore": "node servercore/start.js",
+    "test": "node --test bww/test/*.test.js",
+    "check:syntax": "node scripts/check-js-syntax.js",
+    "ci": "npm run check:syntax && npm test"
   },
   "engines": {
     "node": ">=24.17.0"
