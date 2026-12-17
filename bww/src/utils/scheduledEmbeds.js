@@ -1,5 +1,6 @@
 const { supabaseRequest } = require('./database');
 const { sendEmbedWithPing } = require('./embedDelivery');
+const { persistEmbedImages } = require('./recurringImages');
 let running = false;
 
 async function processScheduledEmbeds(client) {
@@ -28,7 +29,8 @@ async function processScheduledEmbeds(client) {
           throw new Error('Zielkanal nicht verfügbar oder nicht textbasiert.');
         }
 
-        await sendEmbedWithPing(channel, entry.payload || {});
+        const payload = await persistEmbedImages(entry.payload || {}, entry.guild_id);
+        await sendEmbedWithPing(channel, payload);
 
         const sentAt = new Date();
         if (entry.schedule_type === 'recurring') {
@@ -36,13 +38,13 @@ async function processScheduledEmbeds(client) {
           const nextRun = new Date(sentAt.getTime() + intervalMs);
           await supabaseRequest('bww_scheduled_embeds?id=eq.' + entry.id, {
             method: 'PATCH',
-            body: JSON.stringify({ status: 'active', last_sent_at: sentAt.toISOString(), next_run_at: nextRun.toISOString(), last_error: null })
+            body: JSON.stringify({ status: 'active', payload, last_sent_at: sentAt.toISOString(), next_run_at: nextRun.toISOString(), last_error: null })
           });
           console.log('[BWW Embeds] Wiederkehrendes Embed gesendet:', entry.id, 'Nächster Versand:', nextRun.toISOString());
         } else {
           await supabaseRequest('bww_scheduled_embeds?id=eq.' + entry.id, {
             method: 'PATCH',
-            body: JSON.stringify({ status: 'sent', last_sent_at: sentAt.toISOString(), next_run_at: null, last_error: null })
+            body: JSON.stringify({ status: 'sent', payload, last_sent_at: sentAt.toISOString(), next_run_at: null, last_error: null })
           });
           console.log('[BWW Embeds] Geplantes Embed gesendet:', entry.id);
         }

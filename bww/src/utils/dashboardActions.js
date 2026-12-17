@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const { supabaseRequest } = require('./database');
 const { embedV2 } = require('./embeds');
 const { sendEmbedWithPing } = require('./embedDelivery');
+const { persistEmbedImages } = require('./recurringImages');
 const { lockdownGuild, restoreGuild } = require('./raidProtection');
 const { openDmThread } = require('./dmRelay');
 const { refreshUnitRoster } = require('./units');
@@ -27,7 +28,7 @@ async function processAction(client, action) {
     }
     case 'embed_send': {
       const channel = await guild.channels.fetch(p.channel_id);
-      const payload = p.embed || {};
+      const payload = await persistEmbedImages(p.embed || {}, guild.id);
       const message = await sendEmbedWithPing(channel, payload);
       await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: guild.id, channel_id: channel.id, message_id: message.id, payload, created_by: action.created_by }) });
       return;
@@ -54,7 +55,7 @@ async function processAction(client, action) {
       if (!record) throw new Error('Embed nicht gefunden.');
       const channel = await guild.channels.fetch(record.channel_id);
       const message = await channel.messages.fetch(record.message_id);
-      const payload = { ...record.payload, ...(p.embed || {}) };
+      const payload = await persistEmbedImages({ ...record.payload, ...(p.embed || {}) }, guild.id);
       await message.edit({ components: [embedV2(payload)], flags: 32768, allowedMentions: { parse: [] } });
       await supabaseRequest('bww_embed_messages?id=eq.' + record.id, { method: 'PATCH', body: JSON.stringify({ payload, updated_by: action.created_by, updated_at: new Date().toISOString() }) });
       return;

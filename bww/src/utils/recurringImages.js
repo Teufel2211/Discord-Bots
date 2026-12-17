@@ -59,4 +59,32 @@ async function migrateDiscordImageUrl(imageUrl, guildId) {
   return uploadBuffer(buffer, contentType, guildId);
 }
 
-module.exports = { saveDiscordAttachment, migrateDiscordImageUrl, MAX_IMAGE_BYTES, BUCKET };
+async function persistEmbedImages(payload, guildId) {
+  const result = JSON.parse(JSON.stringify(payload || {}));
+  const cache = new Map();
+
+  async function persist(value) {
+    if (typeof value !== 'string' || !value) return value || '';
+    if (!cache.has(value)) cache.set(value, migrateDiscordImageUrl(value, guildId));
+    return cache.get(value);
+  }
+
+  for (const key of ['image', 'thumbnail', 'imageUrl', 'topImageUrl']) {
+    if (typeof result[key] === 'string') result[key] = await persist(result[key]);
+  }
+
+  for (const component of Array.isArray(result.components) ? result.components : []) {
+    if (component?.type === 'media_gallery' && Array.isArray(component.items)) {
+      for (const item of component.items) {
+        if (item?.url) item.url = await persist(item.url);
+      }
+    }
+    if (component?.type === 'section' && component.accessory?.type === 'thumbnail' && component.accessory.url) {
+      component.accessory.url = await persist(component.accessory.url);
+    }
+  }
+
+  return result;
+}
+
+module.exports = { saveDiscordAttachment, migrateDiscordImageUrl, persistEmbedImages, MAX_IMAGE_BYTES, BUCKET };

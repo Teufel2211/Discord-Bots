@@ -7,7 +7,7 @@ const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
 const { getPanel, setPanel, deletePanel, loadPanels, panelContainer, buttonResponseContainer, addPanelMessage } = require('../utils/panels');
 const { createStatusMessage, updateStatusMessage } = require('../utils/status');
-const { saveDiscordAttachment } = require('../utils/recurringImages');
+const { saveDiscordAttachment, persistEmbedImages } = require('../utils/recurringImages');
 const { handleUnitCommand, listUnits } = require('../utils/units');
 const { issueDashboardCode } = require('../utils/dashboardActions');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
@@ -1076,14 +1076,19 @@ module.exports = async (interaction, client) => {
     const text = interaction.options.getString('text', true);
     const title = interaction.options.getString('titel') || '';
     const attachment = interaction.options.getAttachment('bild');
-    const image = attachment?.url || interaction.options.getString('bild_url') || '';
+    let image = interaction.options.getString('bild_url') || '';
+    if (attachment) {
+      try { image = await saveDiscordAttachment(attachment, interaction.guildId); }
+      catch (err) { return interaction.reply({ content: '❌ Bild konnte nicht dauerhaft gespeichert werden: ' + err.message, ...EPHEMERAL }); }
+    }
     const thumbnail = interaction.options.getString('thumbnail') || '';
     const color = interaction.options.getString('farbe') || '';
     const footer = interaction.options.getString('footer') || '';
-    const container = embedV2({ title, description: text, image, thumbnail, color, footer });
     try {
+      const payload = await persistEmbedImages({ title, description: text, image, thumbnail, color, footer }, interaction.guildId);
+      const container = embedV2(payload);
       const message = await interaction.channel.send({ components: [container], flags: V2, allowedMentions: { parse: [] } });
-      await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: interaction.guildId, channel_id: interaction.channelId, message_id: message.id, payload: { title, description: text, image, thumbnail, color, footer }, created_by: interaction.user.id }) });
+      await supabaseRequest('bww_embed_messages', { method: 'POST', body: JSON.stringify({ guild_id: interaction.guildId, channel_id: interaction.channelId, message_id: message.id, payload, created_by: interaction.user.id }) });
       return interaction.reply({ content: '✅ Components-V2-Embed gesendet und für spätere Bearbeitung gespeichert. Nachrichten-ID: `' + message.id + '`', ...EPHEMERAL });
     } catch (err) {
       return interaction.reply({ content: `❌ Components-V2-Embed konnte nicht gesendet werden: ${err.message}`, ...EPHEMERAL });
@@ -1093,8 +1098,9 @@ module.exports = async (interaction, client) => {
     const text = interaction.options.getString('text', true);
     const title = interaction.options.getString('titel') || '';
     const image = interaction.options.getString('bild') || '';
-    const container = embedV2({ title, description: text, image });
     try {
+      const payload = await persistEmbedImages({ title, description: text, image }, interaction.guildId);
+      const container = embedV2(payload);
       await interaction.channel.send({ components: [container], flags: V2, allowedMentions: { parse: [] } });
       return interaction.reply({ content: '✅ Components-V2-Embed gesendet.', ...EPHEMERAL });
     } catch (err) {
@@ -1281,6 +1287,9 @@ module.exports = async (interaction, client) => {
       if ([titleOption, descriptionOption, image, thumbnail, colorOption, footer].every(value => value === null)) {
         return interaction.reply({ content: '❌ Gib mindestens eine Eigenschaft zum Ändern an.', ...EPHEMERAL });
       }
+      const persistedPanelImages = await persistEmbedImages({ image: panelImage, thumbnail: panelThumbnail }, interaction.guildId);
+      panelImage = persistedPanelImages.image;
+      panelThumbnail = persistedPanelImages.thumbnail;
 
       const panelText = [panelTitle && '## ' + panelTitle, panelDescription].filter(Boolean).join('\n');
       const panelComponents = [];
@@ -1314,7 +1323,7 @@ module.exports = async (interaction, client) => {
       return interaction.reply({ content: '✅ Self-Role-Panel wurde bearbeitet. Alle Rollen-Buttons, Rollen-Zuordnungen und ihre Funktionen wurden beibehalten.', ...EPHEMERAL });
     }
 
-    const payload = { ...record.payload };
+    let payload = { ...record.payload };
     if (titleOption !== null) payload.title = titleOption;
     if (descriptionOption !== null) payload.description = descriptionOption;
     if (image !== null) payload.image = image;
@@ -1326,6 +1335,7 @@ module.exports = async (interaction, client) => {
     }
     if (footer !== null) payload.footer = footer;
     if ([titleOption, descriptionOption, image, thumbnail, colorOption, footer].every(value => value === null)) return interaction.reply({ content: '❌ Gib mindestens eine Eigenschaft zum Ändern an.', ...EPHEMERAL });
+    payload = await persistEmbedImages(payload, interaction.guildId);
     const channel = await interaction.guild.channels.fetch(record.channel_id);
     const message = await channel.messages.fetch(record.message_id);
     await message.edit({ components: [embedV2(payload)], flags: V2, allowedMentions: { parse: [] } });
