@@ -213,8 +213,8 @@ module.exports = async (interaction, client) => {
     try {
       const buffer = await getServerBackup(interaction.guildId, backup.filename, backup.storage);
       const result = await restoreServerBackup(interaction.guild, buffer, { mode: selection.mode, preserveChannelId: interaction.channelId });
-      const warningText = result.warnings.length ? '\\n\\n**Hinweise (' + result.warnings.length + '):**\\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\\n') : '';
-      return interaction.editReply({ content: '✅ **Backup-Wiederherstellung abgeschlossen.**\\nBackup: **' + backup.filename + '**\\nSpeicher: **' + (backup.storage === 'supabase' ? 'Supabase' : 'KataBump') + '**\\n• Rollen erstellt: **' + result.roles + '**\\n• Kanäle/Kategorien erstellt: **' + result.channels + '**\\n• Emojis wiederhergestellt: **' + result.emojis + '**\\n• Sticker wiederhergestellt: **' + result.stickers + '**\\n• Aktualisiert: **' + result.updated + '**\\n• Übersprungen: **' + result.skipped + '**\\n• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\\n• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' + warningText + '\\n\\n' + (selection.mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit die Wiederherstellung vollständig war.' : 'Abgleich-Modus: Zusätzliche Rollen und Kanäle bleiben erhalten.') });
+      const warningText = result.warnings.length ? '\n\n**Hinweise (' + result.warnings.length + '):**\n' + result.warnings.slice(0, 8).map(item => '• ' + item).join('\n') : '';
+      return interaction.editReply({ content: '✅ **Backup-Wiederherstellung abgeschlossen.**\nBackup: **' + backup.filename + '**\nSpeicher: **' + (backup.storage === 'supabase' ? 'Supabase' : 'KataBump') + '**\n• Rollen erstellt: **' + result.roles + '**\n• Kanäle/Kategorien erstellt: **' + result.channels + '**\n• Emojis wiederhergestellt: **' + result.emojis + '**\n• Sticker wiederhergestellt: **' + result.stickers + '**\n• Aktualisiert: **' + result.updated + '**\n• Übersprungen: **' + result.skipped + '**\n• Zusätzliche Kanäle gelöscht: **' + result.deletedChannels + '**\n• Zusätzliche Rollen gelöscht: **' + result.deletedRoles + '**' + warningText + '\n\n' + (selection.mode === 'exact' ? 'Exakt-Modus: Zusätzliche Rollen und Kanäle wurden gelöscht, soweit die Wiederherstellung vollständig war.' : 'Abgleich-Modus: Zusätzliche Rollen und Kanäle bleiben erhalten.') });
     } catch (error) {
       console.error('[BWW Backup] Wiederherstellung fehlgeschlagen:', error.stack || error.message);
       return interaction.editReply({ content: '❌ Wiederherstellung fehlgeschlagen: ' + String(error.message || error).slice(0, 500) });
@@ -610,7 +610,7 @@ module.exports = async (interaction, client) => {
         description: (item.storage === 'supabase' ? 'Supabase' : 'KataBump') + ' · ' + (item.createdAt ? new Date(item.createdAt).toLocaleString('de-DE') : 'Datum unbekannt') + ' · ' + (Number(item.size || 0) / 1024 / 1024).toFixed(1) + ' MB',
         value: String(index)
       })));
-      return interaction.editReply({ content: 'Wähle das Backup aus, das wiederhergestellt werden soll.\\nModus: **' + (mode === 'exact' ? 'Exakt (kann zusätzliche Rollen und Kanäle löschen)' : 'Abgleichen (löscht nichts)') + '**', components: [new ActionRowBuilder().addComponents(menu)] });
+      return interaction.editReply({ content: 'Wähle das Backup aus, das wiederhergestellt werden soll.\nModus: **' + (mode === 'exact' ? 'Exakt (kann zusätzliche Rollen und Kanäle löschen)' : 'Abgleichen (löscht nichts)') + '**', components: [new ActionRowBuilder().addComponents(menu)] });
     } catch (error) {
       return interaction.editReply({ content: '❌ Backup-Liste konnte nicht geladen werden: ' + String(error.message || error).slice(0, 500) });
     }
@@ -633,7 +633,7 @@ module.exports = async (interaction, client) => {
       };
       await saveGuildSettings(interaction.guildId, { ...config, backupSchedule: schedule }, interaction.user.id);
       if (!active) return interaction.editReply({ content: '⏸️ Automatische Server-Backups wurden deaktiviert.' });
-      return interaction.editReply({ content: '✅ Automatische Server-Backups aktiviert.\\nIntervall: **' + (interval === 'weekly' ? 'Wöchentlich' : 'Täglich') + '**\\nNächstes Backup: <t:' + Math.floor(Date.parse(schedule.nextRunAt) / 1000) + ':F>\\nSpeicherung: Supabase Storage, bei Ausfall lokal auf KataBump.' });
+      return interaction.editReply({ content: '✅ Automatische Server-Backups aktiviert.\nIntervall: **' + (interval === 'weekly' ? 'Wöchentlich' : 'Täglich') + '**\nNächstes Backup: <t:' + Math.floor(Date.parse(schedule.nextRunAt) / 1000) + ':F>\nSpeicherung: Supabase Storage, bei Ausfall lokal auf KataBump.' });
     } catch (error) {
       return interaction.editReply({ content: '❌ Backup-Zeitplan konnte nicht gespeichert werden: ' + String(error.message || error).slice(0, 500) });
     }
@@ -1530,7 +1530,7 @@ module.exports = async (interaction, client) => {
           event.event_type === 'ended' || event.event_type === 'reroll' ? ' · Gewinner: ' + ((event.details?.winners || []).map(id => '<@' + id + '>').join(', ') || 'Keine') : '';
         return '• <t:' + when + ':f> — **' + (labels[event.event_type] || event.event_type) + '** — ' + actor + detail;
       });
-      return interaction.reply({ content: ('## Giveaway-Protokoll · ' + id + '\\n' + lines.join('\\n')).slice(0, 1900), ...EPHEMERAL });
+      return interaction.reply({ content: ('## Giveaway-Protokoll · ' + id + '\n' + lines.join('\n')).slice(0, 1900), ...EPHEMERAL });
     }
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
