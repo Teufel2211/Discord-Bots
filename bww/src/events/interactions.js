@@ -25,7 +25,6 @@ function buildEmbedModal() {
   const modal = new ModalBuilder().setCustomId('bww_embed_create_modal').setTitle('Components-V2-Embed erstellen');
   const title = new TextInputBuilder().setCustomId('title').setStyle(TextInputStyle.Short).setPlaceholder('Überschrift des Embeds (optional)').setRequired(false).setMaxLength(256);
   const text = new TextInputBuilder().setCustomId('text').setStyle(TextInputStyle.Paragraph).setPlaceholder('Schreibe hier den Inhalt deiner Nachricht …').setRequired(true).setMaxLength(4000);
-  const color = new TextInputBuilder().setCustomId('color').setStyle(TextInputStyle.Short).setPlaceholder('#5865F2 (optional)').setRequired(false).setMaxLength(7);
   const imageUpload = new FileUploadBuilder().setCustomId('image_upload').setMinValues(0).setMaxValues(1).setRequired(false);
   const thumbnailUpload = new FileUploadBuilder().setCustomId('thumbnail_upload').setMinValues(0).setMaxValues(1).setRequired(false);
 
@@ -33,10 +32,36 @@ function buildEmbedModal() {
     new LabelBuilder().setLabel('Titel').setDescription('Optionale Überschrift').setTextInputComponent(title),
     new LabelBuilder().setLabel('Text / Inhalt').setDescription('Der Text deiner Embed-Nachricht').setTextInputComponent(text),
     new LabelBuilder().setLabel('Großes Bild').setDescription('Bild direkt vom PC oder Handy auswählen (optional)').setFileUploadComponent(imageUpload),
-    new LabelBuilder().setLabel('Thumbnail').setDescription('Kleines Vorschaubild direkt hochladen (optional)').setFileUploadComponent(thumbnailUpload),
-    new LabelBuilder().setLabel('Farbe (HEX)').setDescription('Optionale Farbe, z. B. #5865F2').setTextInputComponent(color)
+    new LabelBuilder().setLabel('Thumbnail').setDescription('Kleines Vorschaubild direkt hochladen (optional)').setFileUploadComponent(thumbnailUpload)
   );
   return modal;
+}
+function buildEmbedColorMenu() {
+  const colors = [
+    { label: 'Standard (Dunkelgrau)', value: 'default', description: 'Die normale BWW-Standardfarbe' },
+    { label: 'Blau', value: '#3498DB', description: 'Klassisches Blau' },
+    { label: 'Rot', value: '#E74C3C', description: 'Kräftiges Rot' },
+    { label: 'Grün', value: '#2ECC71', description: 'Grün' },
+    { label: 'Gelb', value: '#F1C40F', description: 'Gelb' },
+    { label: 'Orange', value: '#E67E22', description: 'Orange' },
+    { label: 'Lila', value: '#9B59B6', description: 'Lila' },
+    { label: 'Türkis', value: '#1ABC9C', description: 'Türkis' },
+    { label: 'Rosa', value: '#E84393', description: 'Rosa' }
+  ];
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('bww_embed_color')
+      .setPlaceholder('Farbe für dein Embed auswählen …')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .addOptions(colors)
+  );
+}
+function buildEmbedDraftButtons() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('bww_embed_send').setLabel('Embed senden').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('bww_embed_footer').setLabel('Footer hinzufügen').setStyle(ButtonStyle.Secondary)
+  );
 }
 function buildEmbedFooterModal() {
   const modal = new ModalBuilder().setCustomId('bww_embed_footer_modal').setTitle('Embed-Footer festlegen');
@@ -163,16 +188,30 @@ module.exports = async (interaction, client) => {
       description: interaction.fields.getTextInputValue('text').trim(),
       image,
       thumbnail,
-      color: interaction.fields.getTextInputValue('color').trim(),
+      color: '',
       footer: ''
     };
     if (!draft.description) return interaction.reply({ content: '❌ Der Embed-Text darf nicht leer sein.', ...EPHEMERAL });
     embedModalDrafts.set(key, draft);
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('bww_embed_send').setLabel('Embed ohne Footer senden').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('bww_embed_footer').setLabel('Footer hinzufügen').setStyle(ButtonStyle.Secondary)
-    );
-    return interaction.reply({ content: '✅ Deine Embed-Daten wurden übernommen. Du kannst jetzt optional einen Footer ergänzen oder das Embed direkt senden.', components: [row], ...EPHEMERAL });
+    return interaction.reply({
+      content: '✅ Deine Embed-Daten wurden übernommen. Wähle jetzt eine Farbe aus der Liste aus. Du musst keinen HEX-Code kennen.',
+      components: [buildEmbedColorMenu()],
+      ...EPHEMERAL
+    });
+  }
+  if (interaction.isStringSelectMenu() && interaction.customId === 'bww_embed_color') {
+    const key = embedDraftKey(interaction.guildId, interaction.user.id);
+    const draft = embedModalDrafts.get(key);
+    if (!draft) return interaction.reply({ content: '❌ Dein Embed-Entwurf ist abgelaufen. Starte /embed erneut.', ...EPHEMERAL });
+    const selected = interaction.values[0];
+    draft.color = selected === 'default' ? '' : selected;
+    const label = selected === 'default'
+      ? 'Standard (Dunkelgrau)'
+      : ({ '#3498DB': 'Blau', '#E74C3C': 'Rot', '#2ECC71': 'Grün', '#F1C40F': 'Gelb', '#E67E22': 'Orange', '#9B59B6': 'Lila', '#1ABC9C': 'Türkis', '#E84393': 'Rosa' }[selected] || 'Ausgewählt');
+    return interaction.update({
+      content: '🎨 Embed-Farbe: **' + label + '**. Du kannst das Embed jetzt senden oder noch einen Footer hinzufügen.',
+      components: [buildEmbedDraftButtons()]
+    });
   }
   if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_footer_modal') {
     const key = embedDraftKey(interaction.guildId, interaction.user.id);
