@@ -3,21 +3,50 @@ const { getGuildSettings, patchGuildSettings, supabaseRequest } = require('./dat
 const { embedV2 } = require('./embeds');
 
 const V2 = 32768;
-const honeypotMessage = (total) => ({
-  flags: V2,
-  components: [embedV2({
-    description: [
-      '**DO NOT SEND MESSAGES IN THIS CHANNEL**',
-      '',
-      'This channel is used to catch spam bots. Any messages sent here will result in **a softban**.',
-      '',
-      '**Honeypot – Softban-Counter**',
-      'Bereits erkannte und softgebannte Accounts: **' + Number(total || 0).toLocaleString('de-DE') + '**'
-    ].join('\n'),
-    color: '#ED4245'
-  }).toJSON()],
-  allowed_mentions: { parse: [] }
-});
+const honeypotMessage = (total) => {
+  const count = Math.max(0, Number(total) || 0);
+  const formattedCount = count.toLocaleString('de-DE');
+
+  return {
+    flags: V2,
+    components: [embedV2({
+      color: '#D83C3E',
+      components: [
+        {
+          type: 'text',
+          content: '## 🛡️ HONEYPOT-SCHUTZ'
+        },
+        {
+          type: 'text',
+          content: '**DO NOT SEND MESSAGES IN THIS CHANNEL**\nThis channel is used to catch spam bots. Any messages sent here will result in **a softban**.'
+        },
+        {
+          type: 'separator',
+          spacing: 'large',
+          divider: true
+        },
+        {
+          type: 'text',
+          content: '### 📊 Softban-Statistik'
+        },
+        {
+          type: 'text',
+          content: '# ' + formattedCount + '\n' + (count === 1 ? 'Account wurde' : 'Accounts wurden') + ' bereits erkannt und softgebant.'
+        },
+        {
+          type: 'separator',
+          spacing: 'small',
+          divider: false
+        },
+        {
+          type: 'text',
+          content: '-# Bundeswehr Waldstädt • Automatischer Spam-Schutz'
+        }
+      ]
+    }).toJSON()],
+    allowed_mentions: { parse: [] }
+  };
+};
 
 async function sendHoneypotMessage(channel, total) {
   // Avoid discord.js MessagePayload adding legacy content: null to V2 messages.
