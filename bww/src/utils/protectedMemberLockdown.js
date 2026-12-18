@@ -201,7 +201,6 @@ async function restoreMemberRoleAssignments(guild, savedMembers, savedRoles, bot
     const member = members.get(saved.id);
     if (!member) continue;
     const desired = new Set((saved.roleIds || []).map(id => roleMap.get(id)).filter(Boolean));
-    const currentManaged = member.roles.cache.filter(role => role.managed || role.id === guild.id);
     const currentAssignable = member.roles.cache.filter(role => role.id !== guild.id && !role.managed);
     const removable = currentAssignable.filter(role =>
       !desired.has(role.id) && role.position < botMember.roles.highest.position
@@ -310,9 +309,14 @@ async function restoreProtectedMemberLockdown(guild) {
     console.warn('[BWW Protected Lockdown] Hinweise bei Rollen-Zuweisungen:', memberResult.warnings.slice(0, 10));
   }
 
-  const blockedUserIds = Array.isArray(currentState.blockedUserIds) ? currentState.blockedUserIds : [];
+  const releasedState = await updateLockdown(guild.id, current => ({
+    ...current,
+    active: false,
+    phase: 'restored',
+    restoredAt: new Date().toISOString()
+  }));
   const stillBlocked = [];
-  for (const userId of blockedUserIds) {
+  for (const userId of (releasedState.blockedUserIds || [])) {
     try {
       await guild.members.unban(userId, 'BWW: temporäre Lockdown-Sperre nach Rückkehr des geschützten Mitglieds aufheben');
     } catch (error) {
@@ -322,14 +326,7 @@ async function restoreProtectedMemberLockdown(guild) {
       }
     }
   }
-
-  await updateLockdown(guild.id, current => ({
-    ...current,
-    active: false,
-    phase: 'restored',
-    restoredAt: new Date().toISOString(),
-    blockedUserIds: stillBlocked
-  }));
+  await updateLockdown(guild.id, current => ({ ...current, blockedUserIds: stillBlocked }));
   console.log('[BWW Protected Lockdown] Rollback abgeschlossen: ' + result.roles + ' Rollen, ' +
     result.channels + ' Kanäle neu erstellt; ' + result.updated + ' Strukturelemente aktualisiert; ' +
     memberResult.updated + ' Mitglieder-Rollenzuweisungen angepasst.');
