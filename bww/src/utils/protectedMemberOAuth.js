@@ -36,6 +36,9 @@ async function requestToken(body) {
 async function getValidProtectedAccessToken(guildId, settings, saveGuildSettings) {
   const auth = settings.protectedMemberOAuth;
   if (!auth?.refreshToken) throw new Error('Das geschützte Mitglied hat OAuth2 noch nicht autorisiert.');
+  const scopes = Array.isArray(auth.scopes) ? auth.scopes : String(auth.scopes || '').split(' ');
+  if (!scopes.includes('guilds.join')) throw new Error('Die gespeicherte OAuth2-Freigabe enthält nicht den erforderlichen Scope guilds.join.');
+  if (!process.env.DISCORD_TOKEN) throw new Error('DISCORD_TOKEN fehlt.');
   let accessToken = decrypt(auth.accessToken);
   const refreshToken = decrypt(auth.refreshToken);
   if (Number(auth.expiresAt || 0) > Date.now() + 60_000) return accessToken;
