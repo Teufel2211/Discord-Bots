@@ -31,7 +31,6 @@ const { getGuildSettings, getRealtimeClient, syncBotStatus, syncGuilds, markOffl
 const { processDashboardActions } = require('./utils/dashboardActions');
 const { handleMemberJoin } = require('./utils/raidProtection');
 const { handleHoneypotMessage } = require('./utils/honeypot');
-const { sendModerationDM } = require('./utils/moderationDms');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
@@ -265,10 +264,6 @@ client.on(Events.GuildMemberRemove, (member) => {
 
 client.on(Events.GuildBanAdd, (ban) => {
   void handleProtectedBan(ban);
-  if (!String(ban.reason || '').toLowerCase().includes('honeypot')) {
-    void sendModerationDM(ban.user, ban.guild, 'ban', ban.reason || 'Kein Grund angegeben', null)
-      .catch(error => console.warn('[BWW Moderation] Ban-DM fehlgeschlagen:', error.message));
-  }
 });
 
 client.on(Events.GuildMemberRemove, (member) => {
