@@ -34,7 +34,7 @@ const { handleHoneypotMessage } = require('./utils/honeypot');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
-const { handleProtectedBan, handleProtectedMemberRemove } = require('./utils/protectedMember');
+const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin } = require('./utils/protectedMember');
 
 const token = process.env.DISCORD_TOKEN || '';
 if (!token) {
@@ -271,6 +271,7 @@ client.on(Events.GuildMemberRemove, (member) => {
 });
 
 client.on(Events.GuildMemberAdd, (member) => {
+  Promise.resolve(handleProtectedMemberJoin(member)).catch((err) => console.error('[BWW Protected Member] Join-Rollen fehlgeschlagen:', err.message));
   Promise.resolve(welcome(member)).catch((err) => console.error('Welcome Fehler:', err.message));
   Promise.resolve(handleMemberJoin(member, client)).catch((err) => console.error('[BWW Raid] Join-Prüfung fehlgeschlagen:', err.message));
 });
