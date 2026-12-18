@@ -137,7 +137,7 @@ async function sendProtectedUnlockCode(guild, user) {
       issuedAt: new Date().toISOString()
     }
   }, 'protected-member-unlock-code');
-  const baseUrl = String(process.env.BWW_DASHBOARD_BASE_URL || 'http://51.75.118.18:20360').replace(/\\/$/, '');
+  const baseUrl = String(process.env.BWW_DASHBOARD_BASE_URL || 'http://51.75.118.18:20360').replace(/\/$/, '');
   const oauthUrl = baseUrl + '/protected-member/oauth/start?guild=' + encodeURIComponent(guild.id);
   await user.send(
     '🔐 **BWW-Sicherheitsprüfung**\n' +
@@ -152,7 +152,7 @@ async function sendProtectedUnlockCode(guild, user) {
 
 async function handleProtectedMemberCodeMessage(message, client) {
   if (!message?.author || message.author.id !== PROTECTED_USER_ID || message.guild) return false;
-  const code = String(message.content || '').trim().replace(/\\s+/g, '').toUpperCase();
+  const code = String(message.content || '').trim().replace(/\s+/g, '').toUpperCase();
   if (!/^[A-F0-9]{12}$/.test(code)) return false;
   const digest = hashSecurityCode(code);
   for (const guild of client.guilds.cache.values()) {
@@ -169,7 +169,7 @@ async function handleProtectedMemberCodeMessage(message, client) {
     if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
       await saveGuildSettings(guild.id, {
         ...settings,
-        protectedMemberUnlock: { ...record, attempts: Number(record.attempts || 0) + 1 }
+        protectedMemberUnlock: { ...record, attempts: Number(record.attempts || 0) + 1, ...(Number(record.attempts || 0) + 1 >= 5 ? { codeHash: '', lockedAt: new Date().toISOString() } : {}) }
       }, 'protected-member-unlock-failed-attempt');
       await message.reply('❌ Der Sicherheitscode ist falsch. Der Lockdown bleibt aktiv.').catch(() => {});
       return true;
@@ -189,7 +189,7 @@ async function handleProtectedMemberCodeMessage(message, client) {
       await message.reply('✅ Sicherheitscode akzeptiert. Du wurdest dem Server hinzugefügt und der Serverzustand wurde wiederhergestellt. Der Lockdown ist aufgehoben.').catch(() => {});
       console.log('[BWW Protected Member] Sicherheitscode akzeptiert; OAuth2-Rejoin und Rollback für Server ' + guild.id + ' abgeschlossen.');
     } catch (error) {
-      await message.reply('❌ Die Freigabe konnte nicht abgeschlossen werden: ' + String(error.message || error).slice(0, 800) + '\\nDer Lockdown bleibt aktiv.').catch(() => {});
+      await message.reply('❌ Die Freigabe konnte nicht abgeschlossen werden: ' + String(error.message || error).slice(0, 800) + '\nDer Lockdown bleibt aktiv.').catch(() => {});
       console.error('[BWW Protected Member] Code-Freigabe fehlgeschlagen:', error.message);
     }
     return true;
