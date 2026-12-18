@@ -160,9 +160,15 @@ async function handleProtectedMemberCodeMessage(message, client) {
     const lockdown = getLockdown(settings);
     const record = settings.protectedMemberUnlock;
     if (!lockdown.active || !record?.codeHash) continue;
-    if (Number(record.expiresAt || 0) <= Date.now() || Number(record.attempts || 0) >= 5) {
+    if (Number(record.expiresAt || 0) <= Date.now()) {
       await saveGuildSettings(guild.id, { ...settings, protectedMemberUnlock: { ...record, codeHash: '', expired: true } }, 'protected-member-unlock-expired');
-      continue;
+      await sendProtectedUnlockCode(guild, message.author);
+      await message.reply('⌛ Dein Sicherheitscode ist abgelaufen. Ich habe dir einen neuen Code per DM gesendet.').catch(() => {});
+      return true;
+    }
+    if (Number(record.attempts || 0) >= 5) {
+      await message.reply('🔒 Der Sicherheitscode wurde nach fünf Fehlversuchen gesperrt. Warte, bis der Code abläuft, oder wende dich an einen Serveradministrator.').catch(() => {});
+      return true;
     }
     const expected = Buffer.from(String(record.codeHash), 'hex');
     const actual = Buffer.from(digest, 'hex');
