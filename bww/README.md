@@ -450,3 +450,27 @@ Diese Dateien enthalten Laufzeitdaten. Bei Backups müssen sie zusammen mit der 
 **Projekt:** Bundeswehr Waldstädt (BWW)  
 **Repository:** [Teufel2211/Discord-Bots](https://github.com/Teufel2211/Discord-Bots)  
 **Bot-Verzeichnis:** `bww/`
+
+
+## Geschütztes Mitglied: Sicherheitscode und OAuth2-Rejoin
+
+Wenn das geschützte Mitglied `1370372526001356972` den Server verlässt oder entfernt wird, aktiviert BWW den persistenten Server-Lockdown und sendet per DM einen einmaligen 12-stelligen Sicherheitscode. Der Code muss innerhalb von 30 Minuten als Direktnachricht an den Bot gesendet werden; nach fünf Fehlversuchen wird er gesperrt. Die bloße Rückkehr des Mitglieds hebt den Lockdown ausdrücklich nicht auf.
+
+Für einen automatischen Rejoin muss das geschützte Mitglied einmalig den OAuth2-Link aus der DM öffnen und die Freigabe mit den Scopes `identify guilds.join` erteilen. Erst nach gültiger Code-Eingabe fügt BWW das Mitglied über die Discord-API wieder hinzu, stellt den gesicherten Serverzustand wieder her und hebt danach den Lockdown auf. OAuth2-Tokens werden mit AES-256-GCM verschlüsselt in den Servereinstellungen gespeichert.
+
+### Zusätzliche Umgebungsvariablen
+
+Diese Werte müssen sowohl im BWW-Bot-Prozess als auch im Dashboard-Prozess verfügbar sein (bei KataBump üblicherweise in derselben `bww/.env`):
+
+- `DISCORD_CLIENT_ID` – Application ID derselben Discord-Anwendung wie der Bot.
+- `DISCORD_CLIENT_SECRET` – OAuth2 Client Secret aus dem Discord Developer Portal.
+- `BWW_PROTECTED_OAUTH_REDIRECT_URI` – exakt registrierte HTTPS-Callback-URL, z. B. `https://<deine-dashboard-domain>/protected-member/oauth/callback`.
+- `BWW_PROTECTED_OAUTH_STATE_SECRET` – zufälliges Geheimnis mit mindestens 32 Zeichen zum Signieren des OAuth2-Status.
+- `BWW_PROTECTED_OAUTH_ENCRYPTION_KEY` – separates zufälliges Geheimnis mit mindestens 32 Zeichen zur Verschlüsselung der Tokens.
+- `BWW_DASHBOARD_BASE_URL` – öffentlich erreichbare Basis-URL des Dashboards, ohne abschließenden Slash.
+
+Im Discord Developer Portal muss dieselbe Callback-URL unter **OAuth2 → Redirects** eingetragen werden. Die OAuth2-URL muss über HTTPS erreichbar sein. Das Dashboard muss die beiden neuen öffentlichen Routen `/protected-member/oauth/start` und `/protected-member/oauth/callback` ausliefern.
+
+### Grenzen
+
+Discord erlaubt dem Bot nicht, sich selbst nach einem Kick oder Bann automatisch wieder hinzuzufügen. BWW sendet deshalb eine DM mit einem erneuten Bot-Autorisierungslink an das geschützte Mitglied. Ein Serveradministrator muss den Bot darüber erneut autorisieren. Eine Warnung vor der Entfernung wird best-effort über das Audit-Log gesendet; eine Vorhersage jeder bevorstehenden Entfernung ist durch Discord nicht garantiert.
