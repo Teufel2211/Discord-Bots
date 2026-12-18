@@ -376,8 +376,16 @@ async function reconcileProtectedLockdownOnReady(client) {
     try {
       const settings = await getGuildSettings(guild.id);
       const state = getLockdown(settings);
-      if (!state.active) continue;
       const member = await guild.members.fetch(PROTECTED_USER_ID).catch(() => null);
+      if (!state.active) {
+        const hasSavedDeparture = Boolean(settings.protectedMemberRolesSavedAt) &&
+          ((settings.protectedMemberRoles || []).length > 0 || (settings.protectedMemberRoleNames || []).length > 0);
+        if (!member && hasSavedDeparture) {
+          console.warn('[BWW Protected Lockdown] Geschütztes Mitglied war beim Bot-Neustart bereits abwesend; Lockdown wird nachträglich aktiviert.');
+          await startProtectedMemberLockdown(guild);
+        }
+        continue;
+      }
       if (member) await restoreProtectedMemberLockdown(guild);
       else if (!state.snapshot?.filename) {
         console.error('[BWW Protected Lockdown] Server ' + guild.id + ' bleibt gesperrt: Snapshot fehlt nach Neustart.');
