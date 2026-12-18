@@ -20,7 +20,7 @@ const DEFAULT_TEMPLATES = Object.freeze({
 });
 
 function renderTemplate(template, values) {
-  return String(template || '').replace(/\\{(server|user|username|moderator|reason|action|appeal_url|date)\\}/g, (_, key) => {
+  return String(template || '').replace(/\{(server|user|username|moderator|reason|action|appeal_url|date)\}/g, (_, key) => {
     const value = values[key];
     return value == null ? '' : String(value);
   }).trim();
@@ -46,7 +46,7 @@ async function sendModerationDM(user, guild, action, reason = 'Kein Grund angege
   };
   const title = renderTemplate(configured.title || defaults.title, values);
   const body = renderTemplate(configured.message || defaults.message, values);
-  const content = ('## ' + title + '\\n\\n' + body).slice(0, 1950);
+  const content = ('## ' + title + '\n\n' + body).slice(0, 1950);
   await user.send({ content, allowedMentions: { parse: [] } });
   return { sent: true };
 }
