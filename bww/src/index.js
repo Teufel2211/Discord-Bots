@@ -34,7 +34,7 @@ const { handleHoneypotMessage } = require('./utils/honeypot');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
-const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedMemberCodeMessage } = require('./utils/protectedMember');
+const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedMemberCodeMessage, ensureProtectedMemberUnlockCode } = require('./utils/protectedMember');
 const { reconcileProtectedLockdownOnReady } = require('./utils/protectedMemberLockdown');
 
 const token = process.env.DISCORD_TOKEN || '';
@@ -173,6 +173,17 @@ client.once(Events.ClientReady, async (bot) => {
   }
 
   await reconcileProtectedLockdownOnReady(client);
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const settings = await getGuildSettings(guild.id);
+      if (settings.protectedMemberLockdown?.active) {
+        const protectedUser = await client.users.fetch('1370372526001356972');
+        await ensureProtectedMemberUnlockCode(guild, protectedUser);
+      }
+    } catch (error) {
+      console.error('[BWW Protected Member] Sicherheitscode nach Neustart konnte nicht geprüft werden:', error.message);
+    }
+  }
   startGiveawayLoop(client);
   startRecurringMessageLoop(client);
   startScheduledEmbedLoop(client);
