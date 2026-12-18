@@ -237,6 +237,31 @@ async function restoreMemberRoleAssignments(guild, savedMembers, savedRoles, bot
   return { updated, warnings };
 }
 
+async function enforceProtectedLockdownMembers(guild, state) {
+  if (!state?.snapshot?.filename) return;
+  const raw = await getServerBackup(guild.id, state.snapshot.filename, state.snapshot.storage);
+  const json = raw[0] === 0x1f && raw[1] === 0x8b ? await gunzip(raw) : raw;
+  const backup = JSON.parse(json.toString('utf8'));
+  const allowedIds = new Set((backup.extras?.members || []).map(member => member.id));
+  const members = await guild.members.fetch();
+  for (const member of members.values()) {
+    if (member.id === PROTECTED_USER_ID || allowedIds.has(member.id)) continue;
+    await updateLockdown(guild.id, current => ({
+      ...current,
+      active: true,
+      blockedUserIds: [...new Set([...(current.blockedUserIds || []), member.id])]
+    }));
+    try {
+      await guild.members.ban(member.id, {
+        reason: 'BWW-Sicherheits-Lockdown: Beitritte sind bis zur Rückkehr des geschützten Mitglieds gesperrt.'
+      });
+      console.warn('[BWW Protected Lockdown] Nicht im Snapshot enthaltenes Mitglied ' + member.id + ' gesperrt.');
+    } catch (error) {
+      console.error('[BWW Protected Lockdown] Mitglied ' + member.id + ' konnte beim Startabgleich nicht gesperrt werden:', error.message);
+    }
+  }
+}
+
 async function restoreProtectedMemberLockdown(guild) {
   const settings = await getGuildSettings(guild.id);
   const state = getLockdown(settings);
@@ -353,6 +378,8 @@ async function reconcileProtectedLockdownOnReady(client) {
       if (member) await restoreProtectedMemberLockdown(guild);
       else if (!state.snapshot?.filename) {
         console.error('[BWW Protected Lockdown] Server ' + guild.id + ' bleibt gesperrt: Snapshot fehlt nach Neustart.');
+      } else {
+        await enforceProtectedLockdownMembers(guild, state);
       }
     } catch (error) {
       console.error('[BWW Protected Lockdown] Startabgleich für Server ' + guild.id + ' fehlgeschlagen:', error.message);
@@ -364,5 +391,6 @@ module.exports = {
   startProtectedMemberLockdown,
   restoreProtectedMemberLockdown,
   handleProtectedLockdownJoin,
-  reconcileProtectedLockdownOnReady
+  reconcileProtectedLockdownOnReady,
+  getLockdown
 };
