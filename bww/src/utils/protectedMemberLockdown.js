@@ -84,7 +84,9 @@ async function startProtectedMemberLockdown(guild) {
       });
       const warnings = backup.summary?.warnings || [];
       const memberCaptureFailed = warnings.some(item => /Mitglieder konnten nicht vollständig gesichert werden/i.test(String(item)));
-      if (memberCaptureFailed || !Array.isArray(backup.backup?.extras?.members)) {
+      const snapshotJson = await gunzip(backup.buffer);
+      const snapshotData = JSON.parse(snapshotJson.toString('utf8'));
+      if (memberCaptureFailed || !Array.isArray(snapshotData.extras?.members)) {
         throw new Error('Mitglieder-/Rollen-Zuweisungen konnten nicht vollständig gesichert werden. Rollback-Snapshot wird nicht freigegeben.');
       }
 
