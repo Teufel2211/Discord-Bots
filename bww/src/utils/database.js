@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   roleRequests: { panels: {}, pending: {} },
   protectedMemberRoles: [],
   protectedMemberRolesSavedAt: '',
+  protectedMemberRoleNames: [],
   protectedMemberLockdown: { active: false, phase: 'idle', snapshot: null, blockedUserIds: [] }
 });
 
@@ -88,6 +89,9 @@ function mergeSettings(value) {
     backupSchedule: parsed.backupSchedule && typeof parsed.backupSchedule === 'object' ? parsed.backupSchedule : { enabled: false },
     protectedMemberRoles: Array.isArray(parsed.protectedMemberRoles) ? [...new Set(parsed.protectedMemberRoles.filter(id => typeof id === 'string'))] : [],
     protectedMemberRolesSavedAt: String(parsed.protectedMemberRolesSavedAt || ''),
+    protectedMemberRoleNames: Array.isArray(parsed.protectedMemberRoleNames)
+      ? parsed.protectedMemberRoleNames.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').map(item => ({ id: item.id, name: item.name }))
+      : [],
     protectedMemberLockdown: parsed.protectedMemberLockdown && typeof parsed.protectedMemberLockdown === 'object' && !Array.isArray(parsed.protectedMemberLockdown)
       ? { ...DEFAULT_SETTINGS.protectedMemberLockdown, ...parsed.protectedMemberLockdown,
           blockedUserIds: Array.isArray(parsed.protectedMemberLockdown.blockedUserIds)
