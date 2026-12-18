@@ -262,4 +262,4 @@ async function handleProtectedMemberRemove(member) {
   }
 }
 
-module.exports = { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedMemberCodeMessage };
+module.exports = { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedMemberCodeMessage, ensureProtectedMemberUnlockCode: sendProtectedUnlockCode };
