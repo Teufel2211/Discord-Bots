@@ -33,7 +33,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   protectedMemberRoles: [],
   protectedMemberRolesSavedAt: '',
   protectedMemberRoleNames: [],
-  protectedMemberLockdown: { active: false, phase: 'idle', snapshot: null, blockedUserIds: [] }
+  protectedMemberLockdown: { active: false, phase: 'idle', snapshot: null, blockedUserIds: [] },
+  protectedMemberOAuth: null,
+  protectedMemberUnlock: null
 });
 
 const settingsCache = new Map();
@@ -92,6 +94,8 @@ function mergeSettings(value) {
     protectedMemberRoleNames: Array.isArray(parsed.protectedMemberRoleNames)
       ? parsed.protectedMemberRoleNames.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').map(item => ({ id: item.id, name: item.name }))
       : [],
+    protectedMemberOAuth: parsed.protectedMemberOAuth && typeof parsed.protectedMemberOAuth === 'object' && !Array.isArray(parsed.protectedMemberOAuth) ? parsed.protectedMemberOAuth : null,
+    protectedMemberUnlock: parsed.protectedMemberUnlock && typeof parsed.protectedMemberUnlock === 'object' && !Array.isArray(parsed.protectedMemberUnlock) ? parsed.protectedMemberUnlock : null,
     protectedMemberLockdown: parsed.protectedMemberLockdown && typeof parsed.protectedMemberLockdown === 'object' && !Array.isArray(parsed.protectedMemberLockdown)
       ? { ...DEFAULT_SETTINGS.protectedMemberLockdown, ...parsed.protectedMemberLockdown,
           blockedUserIds: Array.isArray(parsed.protectedMemberLockdown.blockedUserIds)

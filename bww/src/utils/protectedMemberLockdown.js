@@ -345,13 +345,10 @@ async function handleProtectedLockdownJoin(member) {
   if (!state.active) return true;
 
   if (member.id === PROTECTED_USER_ID) {
-    try {
-      await restoreProtectedMemberLockdown(member.guild);
-      return true;
-    } catch (error) {
-      console.error('[BWW Protected Lockdown] Rollback bei Rückkehr fehlgeschlagen; Lockdown bleibt aktiv:', error.message);
-      return false;
-    }
+    // Die bloße Rückkehr darf den Lockdown nicht aufheben.
+    // Freigabe und Rollback erfolgen ausschließlich nach erfolgreicher DM-Code-Prüfung.
+    console.log('[BWW Protected Lockdown] Geschütztes Mitglied ist zurück; warte auf Sicherheitscode.');
+    return true;
   }
 
   await updateLockdown(member.guild.id, current => ({
@@ -386,7 +383,7 @@ async function reconcileProtectedLockdownOnReady(client) {
         }
         continue;
       }
-      if (member) await restoreProtectedMemberLockdown(guild);
+      if (member) console.log('[BWW Protected Lockdown] Geschütztes Mitglied ist anwesend; Lockdown bleibt bis zur Code-Eingabe aktiv.');
       else if (!state.snapshot?.filename) {
         console.error('[BWW Protected Lockdown] Server ' + guild.id + ' bleibt gesperrt: Snapshot fehlt nach Neustart.');
       } else {

@@ -17,7 +17,7 @@ if (envResult.error && envResult.error.code !== 'ENOENT') {
   console.error('[BWW] Bot-.env konnte nicht geladen werden:', envResult.error.message);
 }
 console.log(`[BWW] Eigene .env: ${envResult.error ? 'nicht gefunden' : 'geladen'}`);
-const { Client, GatewayIntentBits, Partials, REST, Routes, Events, MessageFlags, ActivityType } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, REST, Routes, Events, MessageFlags, ActivityType, AuditLogEvent, PermissionFlagsBits } = require('discord.js');
 const { commands } = require('./commands');
 const welcome = require('./events/welcome');
 const { embedV2 } = require('./utils/embeds');
@@ -34,7 +34,7 @@ const { handleHoneypotMessage } = require('./utils/honeypot');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
-const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin } = require('./utils/protectedMember');
+const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedMemberCodeMessage, ensureProtectedMemberUnlockCode } = require('./utils/protectedMember');
 const { reconcileProtectedLockdownOnReady } = require('./utils/protectedMemberLockdown');
 
 const token = process.env.DISCORD_TOKEN || '';
@@ -104,7 +104,7 @@ function startDashboardActionsFallback(client) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages,
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildModeration,
     ...(process.env.BWW_MESSAGE_CONTENT_INTENT === 'true' ? [GatewayIntentBits.MessageContent] : [])],
   partials: [Partials.GuildMember, Partials.Channel, Partials.Message],
 });
@@ -173,6 +173,17 @@ client.once(Events.ClientReady, async (bot) => {
   }
 
   await reconcileProtectedLockdownOnReady(client);
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const settings = await getGuildSettings(guild.id);
+      if (settings.protectedMemberLockdown?.active) {
+        const protectedUser = await client.users.fetch('1370372526001356972');
+        await ensureProtectedMemberUnlockCode(guild, protectedUser);
+      }
+    } catch (error) {
+      console.error('[BWW Protected Member] Sicherheitscode nach Neustart konnte nicht geprüft werden:', error.message);
+    }
+  }
   startGiveawayLoop(client);
   startRecurringMessageLoop(client);
   startScheduledEmbedLoop(client);
@@ -256,8 +267,40 @@ client.on(Events.GuildCreate, async (guild) => {
     void logBotEvent(client, guild.id, 'Slash-Command-Registrierung fehlgeschlagen', error?.message || String(error), 'error');
   }
 });
+const protectedBotRemovalAlerts = new Map();
+async function alertProtectedMemberAboutBotRemoval(guild, reason) {
+  const key = String(guild?.id || 'unknown');
+  if (Date.now() - (protectedBotRemovalAlerts.get(key) || 0) < 60_000) return;
+  protectedBotRemovalAlerts.set(key, Date.now());
+  try {
+    const user = await client.users.fetch('1370372526001356972');
+    const permissions = [
+      PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels,
+      PermissionFlagsBits.ManageGuild, PermissionFlagsBits.BanMembers,
+      PermissionFlagsBits.ViewAuditLog, PermissionFlagsBits.CreateInstantInvite,
+      PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory
+    ].reduce((value, permission) => value | permission, 0n).toString();
+    const inviteUrl = 'https://discord.com/oauth2/authorize?client_id=' + client.user.id +
+      '&scope=bot%20applications.commands&permissions=' + permissions;
+    await user.send(
+      '🚨 **BWW-Sicherheitswarnung**\n' +
+      'Der BWW-Bot wurde aus **' + String(guild?.name || 'einem Server') + '** entfernt oder eine Entfernung wurde im Audit-Log erkannt.\n' +
+      'Er kann sich aus Sicherheitsgründen nicht selbst wieder hinzufügen. Ein Serveradministrator muss ihn über diesen Link erneut autorisieren: ' + inviteUrl + '\n' +
+      'Erkannter Vorgang: ' + String(reason || 'Bot entfernt').slice(0, 300)
+    );
+  } catch (error) {
+    console.error('[BWW Protected Member] Warnung über Bot-Entfernung konnte nicht per DM gesendet werden:', error.message);
+  }
+}
+client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+  if (entry.target?.id !== client.user?.id) return;
+  if (![AuditLogEvent.MemberKick, AuditLogEvent.MemberBanAdd].includes(entry.action)) return;
+  void alertProtectedMemberAboutBotRemoval(guild, 'Audit-Log-Aktion ' + entry.action + ' durch ' + (entry.executor?.tag || entry.executorId || 'unbekannt'));
+});
 client.on(Events.GuildDelete, (guild) => {
-  void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
+  void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der BWW-Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
+  void alertProtectedMemberAboutBotRemoval(guild, 'Bot wurde vom Server entfernt');
 });
 
 client.on(Events.GuildMemberRemove, (member) => {
@@ -284,7 +327,9 @@ client.on(Events.GuildMemberAdd, (member) => {
 
 client.on(Events.MessageCreate, (message) => {
   if (!message.guild) {
-    Promise.resolve(relayDmReply(message, client)).catch((err) => console.error('[BWW DM] Weiterleitung fehlgeschlagen:', err.message));
+    Promise.resolve(handleProtectedMemberCodeMessage(message, client)).then((handled) => {
+      if (!handled) return relayDmReply(message, client);
+    }).catch((err) => console.error('[BWW Protected Member] Sicherheitscode konnte nicht verarbeitet werden:', err.message));
   } else if (message.author.id !== client.user?.id) {
     Promise.resolve(handleHoneypotMessage(message)).then((handled) => {
       if (!handled && !message.author.bot) return recordMessageActivity(message.guild.id, message.author.id);

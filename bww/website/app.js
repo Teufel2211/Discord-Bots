@@ -486,11 +486,16 @@ const watchtimeApi = require('./api/watchtime');
 app.all('/api/giveaway', (req, res) => giveawayApi(req, res));
 app.all('/api/watchtime', (req, res) => watchtimeApi(req, res));
 
+// Öffentlicher OAuth2-Callback: Discord muss nach der expliziten Nutzerfreigabe hierher zurückkehren.
+const protectedMemberOAuth = require('./protected-member-oauth');
+app.get('/protected-member/oauth/start', (req, res) => protectedMemberOAuth.start(req, res));
+app.get('/protected-member/oauth/callback', (req, res) => protectedMemberOAuth.callback(req, res));
+
 app.use(async (req, res, next) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
-  if (req.path === '/login' || req.path === '/health' || req.path === '/style.css') return next();
+  if (req.path === '/login' || req.path === '/health' || req.path === '/style.css' || req.path === '/protected-member/oauth/start' || req.path === '/protected-member/oauth/callback') return next();
   try {
     req.dashboardSession = await loadSession(req);
     if (!req.dashboardSession) return res.redirect('/login');
