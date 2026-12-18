@@ -318,6 +318,12 @@ async function restoreProtectedMemberLockdown(guild) {
   const stillBlocked = [];
   for (const userId of (releasedState.blockedUserIds || [])) {
     try {
+      const existingBan = await guild.bans.fetch(userId).catch(() => null);
+      if (!existingBan) continue;
+      if (!String(existingBan.reason || '').includes('BWW-Sicherheits-Lockdown')) {
+        stillBlocked.push(userId);
+        continue;
+      }
       await guild.members.unban(userId, 'BWW: temporäre Lockdown-Sperre nach Rückkehr des geschützten Mitglieds aufheben');
     } catch (error) {
       if (error.code !== 10026) {
