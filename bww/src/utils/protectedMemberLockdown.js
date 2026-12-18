@@ -1,4 +1,5 @@
 const { PermissionFlagsBits } = require('discord.js');
+const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { promisify } = require('node:util');
 const { createServerBackup, restoreServerBackup } = require('./serverBackup');
@@ -10,6 +11,55 @@ const gunzip = promisify(zlib.gunzip);
 const PROTECTED_USER_ID = '1370372526001356972';
 const startPromises = new Map();
 const settingsQueues = new Map();
+
+function hashProtectedLockdownCode(guildId, code) {
+  return crypto.createHash('sha256').update(String(guildId) + ':' + String(code)).digest('hex');
+}
+
+async function sendProtectedLockdownCode(guild, { rotate = false } = {}) {
+  const settings = await getGuildSettings(guild.id);
+  const state = getLockdown(settings);
+  if (!state.active) throw new Error('Der Sicherheits-Lockdown ist nicht aktiv.');
+  if (state.codeHash && !rotate) return false;
+  const code = String(crypto.randomInt(10_000_000, 100_000_000));
+  await updateLockdown(guild.id, current => ({
+    ...current,
+    active: true,
+    codeHash: hashProtectedLockdownCode(guild.id, code),
+    codeIssuedAt: new Date().toISOString(),
+    codeFailures: 0
+  }));
+  try {
+    const user = await guild.client.users.fetch(PROTECTED_USER_ID);
+    await user.send('🔐 **BWW-Sicherheitscode**\n\nFür den Server **' + guild.name + '** ist ein Sicherheits-Lockdown aktiv. Dein einmaliger Code lautet:\n\n`' + code + '`\n\nGib ihn nach deinem Beitritt mit `/lockdown-code` ein. Erst nach erfolgreicher Prüfung wird der Lockdown aufgehoben und der Serverzustand zurückgesetzt. Teile den Code mit niemandem.');
+    await updateLockdown(guild.id, current => ({ ...current, codeDelivery: 'sent', codeDeliveryAt: new Date().toISOString() }));
+    console.log('[BWW Protected Lockdown] Sicherheitscode per DM an das geschützte Mitglied gesendet.');
+  } catch (error) {
+    await updateLockdown(guild.id, current => ({ ...current, codeDelivery: 'failed', codeDeliveryError: String(error.message || error).slice(0, 300) })).catch(() => {});
+    console.error('[BWW Protected Lockdown] Sicherheitscode konnte nicht per DM zugestellt werden:', error.message);
+    throw new Error('Sicherheitscode wurde gespeichert, konnte aber nicht per DM zugestellt werden. Prüfe deine Discord-DM-Einstellungen und fordere ihn nach dem Beitritt mit /lockdown-code erneut an.');
+  }
+  return true;
+}
+
+async function verifyProtectedLockdownCode(guild, userId, submittedCode) {
+  if (String(userId) !== PROTECTED_USER_ID) throw new Error('Du bist nicht für diesen Sicherheits-Lockdown freigeschaltet.');
+  const code = String(submittedCode || '').trim();
+  if (!/^\d{8}$/.test(code)) throw new Error('Der Sicherheitscode muss aus genau 8 Ziffern bestehen.');
+  const settings = await getGuildSettings(guild.id);
+  const state = getLockdown(settings);
+  if (!state.active) throw new Error('Es ist kein aktiver Sicherheits-Lockdown vorhanden.');
+  if (!state.codeHash) throw new Error('Es ist kein Sicherheitscode hinterlegt. Fordere mit `/lockdown-code` einen neuen Code per DM an.');
+  const expected = Buffer.from(String(state.codeHash), 'hex');
+  const actual = Buffer.from(hashProtectedLockdownCode(guild.id, code), 'hex');
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    await updateLockdown(guild.id, current => ({ ...current, codeFailures: Number(current.codeFailures || 0) + 1, lastCodeFailureAt: new Date().toISOString() }));
+    throw new Error('Der Sicherheitscode ist falsch. Der Lockdown bleibt aktiv.');
+  }
+  await restoreProtectedMemberLockdown(guild);
+  await updateLockdown(guild.id, current => ({ ...current, active: false, phase: 'restored', codeHash: null, codeUsedAt: new Date().toISOString(), codeDelivery: 'used' }));
+  return true;
+}
 
 function getLockdown(settings) {
   const value = settings?.protectedMemberLockdown;
@@ -58,7 +108,10 @@ async function startProtectedMemberLockdown(guild) {
   const task = (async () => {
     const initialSettings = await getGuildSettings(guild.id);
     const initialState = getLockdown(initialSettings);
-    if (initialState.active && initialState.snapshot?.filename) return true;
+    if (initialState.active && initialState.snapshot?.filename) {
+      if (!initialState.codeHash) await sendProtectedLockdownCode(guild);
+      return true;
+    }
 
     const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
     if (!botMember) throw new Error('Bot-Mitglied konnte nicht geladen werden.');
@@ -109,6 +162,7 @@ async function startProtectedMemberLockdown(guild) {
         }
       }));
       console.log('[BWW Protected Lockdown] Snapshot gespeichert: ' + stored.storage + '/' + stored.filename);
+      await sendProtectedLockdownCode(guild);
       return true;
     } catch (error) {
       await updateLockdown(guild.id, state => ({
@@ -345,13 +399,8 @@ async function handleProtectedLockdownJoin(member) {
   if (!state.active) return true;
 
   if (member.id === PROTECTED_USER_ID) {
-    try {
-      await restoreProtectedMemberLockdown(member.guild);
-      return true;
-    } catch (error) {
-      console.error('[BWW Protected Lockdown] Rollback bei Rückkehr fehlgeschlagen; Lockdown bleibt aktiv:', error.message);
-      return false;
-    }
+    console.log('[BWW Protected Lockdown] Geschütztes Mitglied ist zurück. Lockdown bleibt bis zur Eingabe des Sicherheitscodes aktiv.');
+    return true;
   }
 
   await updateLockdown(member.guild.id, current => ({
@@ -386,8 +435,12 @@ async function reconcileProtectedLockdownOnReady(client) {
         }
         continue;
       }
-      if (member) await restoreProtectedMemberLockdown(guild);
-      else if (!state.snapshot?.filename) {
+      if (member && !state.snapshot?.filename) {
+        console.error('[BWW Protected Lockdown] Server ' + guild.id + ' bleibt gesperrt: Snapshot fehlt nach Neustart.');
+      } else if (member) {
+        if (!state.codeHash) await sendProtectedLockdownCode(guild);
+        await enforceProtectedLockdownMembers(guild, state);
+      } else if (!state.snapshot?.filename) {
         console.error('[BWW Protected Lockdown] Server ' + guild.id + ' bleibt gesperrt: Snapshot fehlt nach Neustart.');
       } else {
         await enforceProtectedLockdownMembers(guild, state);
@@ -403,5 +456,8 @@ module.exports = {
   restoreProtectedMemberLockdown,
   handleProtectedLockdownJoin,
   reconcileProtectedLockdownOnReady,
-  getLockdown
+  getLockdown,
+  sendProtectedLockdownCode,
+  verifyProtectedLockdownCode,
+  hashProtectedLockdownCode
 };
