@@ -1,5 +1,6 @@
 const { AuditLogEvent, PermissionFlagsBits } = require('discord.js');
 const { getGuildSettings, saveGuildSettings } = require('./database');
+const { startProtectedMemberLockdown, handleProtectedLockdownJoin } = require('./protectedMemberLockdown');
 
 const PROTECTED_USER_ID = '1370372526001356972';
 const recentActions = new Map();
@@ -60,6 +61,9 @@ async function saveProtectedRoles(member) {
     await saveGuildSettings(member.guild.id, {
       ...settings,
       protectedMemberRoles: roleIds,
+      protectedMemberRoleNames: member.roles.cache
+        .filter(role => role.id !== member.guild.id && !role.managed)
+        .map(role => ({ id: role.id, name: role.name })),
       protectedMemberRolesSavedAt: new Date().toISOString()
     }, 'protected-member-role-snapshot');
     console.log('[BWW Protected Member] ' + roleIds.length + ' Rollen für ' + PROTECTED_USER_ID + ' gespeichert.');
@@ -69,32 +73,42 @@ async function saveProtectedRoles(member) {
 }
 
 async function handleProtectedMemberJoin(member) {
-  if (!member || member.id !== PROTECTED_USER_ID) return;
+  if (!member) return true;
   try {
+    const allowed = await handleProtectedLockdownJoin(member);
+    if (!allowed) return false;
+    if (member.id !== PROTECTED_USER_ID) return true;
     const settings = await getGuildSettings(member.guild.id);
     const savedRoleIds = Array.isArray(settings.protectedMemberRoles) ? settings.protectedMemberRoles : [];
-    if (!savedRoleIds.length) {
+    const savedRoleNames = Array.isArray(settings.protectedMemberRoleNames) ? settings.protectedMemberRoleNames : [];
+    if (!savedRoleIds.length && !savedRoleNames.length) {
       console.log('[BWW Protected Member] Keine gespeicherten Rollen zum Wiederherstellen vorhanden.');
-      return;
+      return true;
     }
     const botMember = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
     if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) {
       console.warn('[BWW Protected Member] Rollen-Wiederherstellung übersprungen: Manage Roles fehlt.');
-      return;
+      return false;
     }
-    const roleIds = savedRoleIds.filter(roleId => {
-      const role = member.guild.roles.cache.get(roleId);
-      return role && role.id !== member.guild.id && !role.managed &&
-        role.position < botMember.roles.highest.position && !member.roles.cache.has(roleId);
-    });
-    if (!roleIds.length) {
-      console.log('[BWW Protected Member] Keine gespeicherten Rollen sind noch zuweisbar.');
-      return;
+    const roles = [...new Set([
+      ...savedRoleIds.map(roleId => member.guild.roles.cache.get(roleId)),
+      ...savedRoleNames.map(saved => member.guild.roles.cache.get(saved.id) || member.guild.roles.cache.find(role => role.name === saved.name))
+    ].filter(role => role && role.id !== member.guild.id && !role.managed &&
+      role.position < botMember.roles.highest.position && !member.roles.cache.has(role.id)))];
+    if (roles.length) {
+      await member.roles.add(roles.map(role => role.id), 'Automatische Wiederherstellung der zuvor gespeicherten Rollen des geschützten Mitglieds.');
     }
-    await member.roles.add(roleIds, 'Automatische Wiederherstellung der zuvor gespeicherten Rollen des geschützten Mitglieds.');
-    console.log('[BWW Protected Member] ' + roleIds.length + ' alte Rollen für ' + PROTECTED_USER_ID + ' wiederhergestellt.');
+    await saveGuildSettings(member.guild.id, {
+      ...settings,
+      protectedMemberRoles: [],
+      protectedMemberRoleNames: [],
+      protectedMemberRolesSavedAt: ''
+    }, 'protected-member-role-restore');
+    console.log('[BWW Protected Member] ' + roles.length + ' alte Rollen für ' + PROTECTED_USER_ID + ' wiederhergestellt.');
+    return true;
   } catch (error) {
     console.error('[BWW Protected Member] Rollen-Wiederherstellung fehlgeschlagen:', error.message);
+    return false;
   }
 }
 
@@ -115,6 +129,8 @@ async function handleProtectedBan(ban) {
   if (ban.user.id !== PROTECTED_USER_ID || wasRecentlyHandled(ban.guild.id, 'ban')) return;
   const cachedMember = ban.guild.members.cache.get(PROTECTED_USER_ID);
   if (cachedMember) await saveProtectedRoles(cachedMember);
+  try { await startProtectedMemberLockdown(ban.guild); }
+  catch (error) { console.error('[BWW Protected Lockdown] Aktivierung nach Bann fehlgeschlagen:', error.message); }
   try {
     await ban.guild.members.unban(PROTECTED_USER_ID, 'Automatischer Schutz: geschütztes BWW-Mitglied darf nicht gebannt bleiben.');
     console.warn('[BWW Protected Member] Bann für ' + PROTECTED_USER_ID + ' automatisch aufgehoben.');
@@ -145,6 +161,8 @@ async function findRecentKick(guild, userId) {
 async function handleProtectedMemberRemove(member) {
   if (member.id !== PROTECTED_USER_ID) return;
   await saveProtectedRoles(member);
+  try { await startProtectedMemberLockdown(member.guild); }
+  catch (error) { console.error('[BWW Protected Lockdown] Aktivierung nach Verlassen fehlgeschlagen:', error.message); }
   if (hasRecentAction(member.guild.id, 'ban')) return;
   try {
     const kickEntry = await findRecentKick(member.guild, member.id);

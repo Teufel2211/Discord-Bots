@@ -35,6 +35,7 @@ const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
 const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin } = require('./utils/protectedMember');
+const { reconcileProtectedLockdownOnReady } = require('./utils/protectedMemberLockdown');
 
 const token = process.env.DISCORD_TOKEN || '';
 if (!token) {
@@ -171,6 +172,7 @@ client.once(Events.ClientReady, async (bot) => {
     console.log(`BWW Bot online als ${bot.user.tag} (Commands nicht aktualisiert)`);
   }
 
+  await reconcileProtectedLockdownOnReady(client);
   startGiveawayLoop(client);
   startRecurringMessageLoop(client);
   startScheduledEmbedLoop(client);
@@ -271,9 +273,13 @@ client.on(Events.GuildMemberRemove, (member) => {
 });
 
 client.on(Events.GuildMemberAdd, (member) => {
-  Promise.resolve(handleProtectedMemberJoin(member)).catch((err) => console.error('[BWW Protected Member] Join-Rollen fehlgeschlagen:', err.message));
-  Promise.resolve(welcome(member)).catch((err) => console.error('Welcome Fehler:', err.message));
-  Promise.resolve(handleMemberJoin(member, client)).catch((err) => console.error('[BWW Raid] Join-Prüfung fehlgeschlagen:', err.message));
+  Promise.resolve(handleProtectedMemberJoin(member)).then((allowed) => {
+    if (allowed === false) return;
+    return Promise.all([
+      welcome(member).catch((err) => console.error('Welcome Fehler:', err.message)),
+      handleMemberJoin(member, client).catch((err) => console.error('[BWW Raid] Join-Prüfung fehlgeschlagen:', err.message))
+    ]);
+  }).catch((err) => console.error('[BWW Protected Member] Join-/Lockdown-Prüfung fehlgeschlagen:', err.message));
 });
 
 client.on(Events.MessageCreate, (message) => {
