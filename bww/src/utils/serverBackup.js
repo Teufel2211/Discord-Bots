@@ -309,10 +309,16 @@ async function restoreServerBackup(guild, attachmentUrl, { mode = 'merge', prese
   const categoryMap = new Map();
   const existingChannels = [...guild.channels.cache.values()];
   const usedChannelIds = new Set();
-  const findExisting = (saved, parentId) => existingChannels.find(channel => !usedChannelIds.has(channel.id) &&
-    channel.name === saved.name && channel.type === saved.type &&
-    (saved.type === ChannelType.GuildCategory || (channel.parentId || null) === (parentId || null))
-  );
+  const findExisting = (saved, parentId) => {
+    const byId = guild.id === backup.sourceGuild?.id
+      ? existingChannels.find(channel => !usedChannelIds.has(channel.id) && channel.id === saved.id && channel.type === saved.type)
+      : null;
+    if (byId) return byId;
+    return existingChannels.find(channel => !usedChannelIds.has(channel.id) &&
+      channel.name === saved.name && channel.type === saved.type &&
+      (saved.type === ChannelType.GuildCategory || (channel.parentId || null) === (parentId || null))
+    );
+  };
 
   for (const saved of savedChannels.filter(channel => channel.type === ChannelType.GuildCategory)) {
     let channel = findExisting(saved, null);
