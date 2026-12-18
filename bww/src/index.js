@@ -34,7 +34,7 @@ const { handleHoneypotMessage } = require('./utils/honeypot');
 const { relayDmReply } = require('./utils/dmRelay');
 const { recordMessageActivity } = require('./utils/personnel');
 const { logBotEvent, publishCommandCatalogForAll } = require('./utils/auditLogs');
-const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin } = require('./utils/protectedMember');
+const { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedBotMemberUpdate, handleProtectedBotRemoved } = require('./utils/protectedMember');
 const { reconcileProtectedLockdownOnReady } = require('./utils/protectedMemberLockdown');
 
 const token = process.env.DISCORD_TOKEN || '';
@@ -258,6 +258,11 @@ client.on(Events.GuildCreate, async (guild) => {
 });
 client.on(Events.GuildDelete, (guild) => {
   void logBotEvent(client, guild.id, 'BWW von Server entfernt', 'Der Bot wurde vom Server **' + guild.name + '** entfernt.', 'warning');
+  void handleProtectedBotRemoved(guild, client);
+});
+
+client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+  void handleProtectedBotMemberUpdate(oldMember, newMember);
 });
 
 client.on(Events.GuildMemberRemove, (member) => {

@@ -166,11 +166,34 @@ async function handleProtectedMemberRemove(member) {
   if (hasRecentAction(member.guild.id, 'ban')) return;
   try {
     const kickEntry = await findRecentKick(member.guild, member.id);
-    if (!kickEntry || wasRecentlyHandled(member.guild.id, 'kick')) return;
-    await reinvite(member.guild, member.user, 'Kick im Audit-Log erkannt');
+    if (kickEntry && wasRecentlyHandled(member.guild.id, 'kick')) return;
+    await reinvite(member.guild, member.user, kickEntry ? 'Kick im Audit-Log erkannt' : 'Server freiwillig verlassen');
   } catch (error) {
     console.error('[BWW Protected Member] Kick-Erkennung/Wiedereinladung fehlgeschlagen:', error.message);
   }
 }
 
-module.exports = { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin };
+
+async function handleProtectedBotMemberUpdate(oldMember, newMember) {
+  if (!newMember?.client?.user || newMember.id !== newMember.client.user.id) return;
+  const required = [PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.BanMembers];
+  const lost = required.filter(permission => oldMember.permissions.has(permission) && !newMember.permissions.has(permission));
+  if (!lost.length) return;
+  try {
+    const user = await newMember.client.users.fetch(PROTECTED_USER_ID);
+    await user.send('⚠️ **BWW-Sicherheitswarnung**\n\nDem BWW-Bot wurden auf **' + newMember.guild.name + '** wichtige Berechtigungen entzogen. Der Sicherheits-Lockdown könnte dadurch beeinträchtigt werden. Bitte prüfe den Server und die Bot-Rollen.');
+  } catch (error) {
+    console.warn('[BWW Protected Member] Berechtigungswarnung konnte nicht per DM gesendet werden:', error.message);
+  }
+}
+
+async function handleProtectedBotRemoved(guild, client) {
+  try {
+    const user = await client.users.fetch(PROTECTED_USER_ID);
+    await user.send('🚨 **BWW-Sicherheitsalarm**\n\nDer BWW-Bot hat den Server **' + String(guild.name || guild.id) + '** verloren (entfernt oder Serververbindung nicht mehr verfügbar). Er kann den Lockdown auf diesem Server derzeit nicht mehr durchsetzen. Der Bot kann sich nicht selbst wieder hinzufügen. Bitte füge ihn über den normalen Discord-Installationslink erneut hinzu.');
+  } catch (error) {
+    console.error('[BWW Protected Member] Alarm nach Bot-Entfernung konnte nicht per DM gesendet werden:', error.message);
+  }
+}
+
+module.exports = { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin, handleProtectedBotMemberUpdate, handleProtectedBotRemoved };
