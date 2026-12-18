@@ -1027,7 +1027,8 @@ module.exports = async (interaction, client) => {
     const code = interaction.options.getString('code');
     if (!code) {
       try {
-        await sendProtectedLockdownCode(interaction.guild, { rotate: true });
+        const sent = await sendProtectedLockdownCode(interaction.guild, { rotate: true });
+        if (!sent) return interaction.reply({ content: '❌ Der neue Sicherheitscode konnte nicht per DM zugestellt werden. Prüfe deine DM-Einstellungen und versuche es erneut.', ...EPHEMERAL });
         return interaction.reply({ content: '✅ Ein neuer Sicherheitscode wurde dir per DM gesendet. Der Lockdown bleibt aktiv, bis du diesen Code eingibst.', ...EPHEMERAL });
       } catch (error) {
         return interaction.reply({ content: '❌ ' + error.message, ...EPHEMERAL });
