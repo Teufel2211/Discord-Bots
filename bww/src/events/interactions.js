@@ -1118,6 +1118,7 @@ module.exports = async (interaction, client) => {
     const user = interaction.options.getUser('user'); const reason = interaction.options.getString('grund') || 'Kein Grund angegeben';
     if (!user) return interaction.reply({ content: '❌ Benutzer nicht gefunden.', ...EPHEMERAL });
     try { await interaction.guild.bans.create(user.id, { reason }); } catch { return interaction.reply({ content: '❌ Ban fehlgeschlagen. Prüfe Rechte/Rollenposition.', ...EPHEMERAL }); }
+    await sendModerationDM(user, interaction.guild, 'ban', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Ban-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `🔨 ${user.tag} wurde gebannt.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'unban') {
