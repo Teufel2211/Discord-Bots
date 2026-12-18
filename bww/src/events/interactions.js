@@ -6,7 +6,7 @@ const { getGuildSettings, saveGuildSettings, supabaseRequest } = require('../uti
 const { embedV2, verifyComponents } = require('../utils/embeds');
 const { loadGiveaways, saveGiveaways, giveawayContainer, startGiveaway, finalizeGiveaway, rerollGiveaway, updateGiveawayMessage, recordGiveawayEvent, recordGiveawayEntry, getGiveawayAudit } = require('../utils/giveaway');
 const { getPanel, setPanel, deletePanel, loadPanels, panelContainer, buttonResponseContainer, addPanelMessage } = require('../utils/panels');
-const { createStatusMessage, updateStatusMessage } = require('../utils/status');
+const { createStatusMessage } = require('../utils/status');
 const { saveDiscordAttachment, persistEmbedImages } = require('../utils/recurringImages');
 const { handleUnitCommand, listUnits } = require('../utils/units');
 const { issueDashboardCode } = require('../utils/dashboardActions');
@@ -1021,15 +1021,6 @@ module.exports = async (interaction, client) => {
     const name = interaction.options.getString('command', true); const role = interaction.options.getRole('role'); const allow = interaction.options.getBoolean('erlauben', true); config.permissions[name] ||= []; if (allow && !config.permissions[name].includes(role.id)) config.permissions[name].push(role.id); if (!allow) config.permissions[name] = config.permissions[name].filter(id => id !== role.id); await saveGuildSettings(interaction.guildId, config, interaction.user.id); return interaction.reply({ content: `✅ Rolle ${role} für /${name} ${allow ? 'erlaubt' : 'entfernt'}.`, ...EPHEMERAL });
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
-    const aktiv = interaction.options.getBoolean('aktiv', true);
-    const grund = interaction.options.getString('grund') || '';
-    const mode = aktiv ? 'maintenance' : 'online';
-    config.status = config.status || {};
-    config.status.mode = mode;
-    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
-    const ok = await updateStatusMessage(client, interaction.guildId, mode, { reason: grund });
-    return interaction.reply({ content: ok ? `${aktiv ? '🟡 Wartung aktiviert' : '🟢 Wartung deaktiviert'}${grund ? ': ' + grund : ''}` : `✅ Modus auf ${mode} gesetzt (kein Status-Channel konfiguriert).`, ...EPHEMERAL });
-  }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
   if (command === 'panel-create') {
     if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
