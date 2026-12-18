@@ -98,15 +98,28 @@ async function callback(req, res) {
     });
     const identity = await identityResponse.json().catch(() => ({}));
     if (!identityResponse.ok || String(identity.id) !== PROTECTED_USER_ID) throw new Error('Die OAuth2-Freigabe muss vom geschützten Discord-Konto erfolgen.');
+    const scopes = Array.isArray(tokens.scope) ? tokens.scope : String(tokens.scope || '').split(' ');
+    if (!scopes.includes('guilds.join')) throw new Error('Die Discord-Freigabe enthält nicht den erforderlichen Scope guilds.join.');
     await saveOAuth(state.guildId, {
       accessToken: encrypt(tokens.access_token),
       refreshToken: encrypt(tokens.refresh_token),
       expiresAt: Date.now() + Number(tokens.expires_in || 0) * 1000,
-      scopes: Array.isArray(tokens.scope) ? tokens.scope : String(tokens.scope || '').split(' '),
+      scopes,
       userId: PROTECTED_USER_ID,
       authorizedAt: new Date().toISOString()
     });
-    return render(res, 'Autorisierung erfolgreich', 'Dein Discord-Konto wurde sicher mit dem BWW-Sicherheits-Lockdown verknüpft. Bei Bedarf kann BWW dich nach deiner Zustimmung automatisch wieder hinzufügen.');
+    const botToken = required('DISCORD_TOKEN');
+    const joinResponse = await fetch(DISCORD_API + '/guilds/' + state.guildId + '/members/' + PROTECTED_USER_ID, {
+      method: 'PUT',
+      headers: { Authorization: 'Bot ' + botToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_token: tokens.access_token }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (joinResponse.status !== 201 && joinResponse.status !== 204) {
+      const joinError = await joinResponse.json().catch(() => ({}));
+      throw new Error('OAuth2 wurde gespeichert, aber Discord konnte den Rejoin nicht abschließen (HTTP ' + joinResponse.status + '): ' + String(joinError.message || 'Unbekannter Fehler'));
+    }
+    return render(res, 'Autorisierung erfolgreich', 'Dein Discord-Konto wurde autorisiert und automatisch dem Server hinzugefügt. Der Sicherheits-Lockdown bleibt aktiv, bis du den 12-stelligen Code aus der BWW-DM an den Bot sendest.');
   } catch (error) {
     console.error('[BWW Protected OAuth] Callback fehlgeschlagen:', error.message);
     return render(res, 'Autorisierung fehlgeschlagen', 'Die Verknüpfung konnte nicht abgeschlossen werden: ' + String(error.message || error).replace(/[<>]/g, ''), 400);
