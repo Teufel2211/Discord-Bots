@@ -17,6 +17,7 @@ const { createServerBackup, restoreServerBackup } = require('../utils/serverBack
 const { saveServerBackup, listServerBackups, getServerBackup } = require('../utils/serverBackupStorage');
 const backupRestoreSelections = new Map();
 const { setupHoneypot } = require('../utils/honeypot');
+const { sendModerationDM, MODERATION_ACTIONS } = require('../utils/moderationDms');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -172,6 +173,23 @@ module.exports = async (interaction, client) => {
     return interaction.respond([]);
   }
   const config = await getGuildSettings(interaction.guildId);
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('bww_moderation_dm_modal_')) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Moderations-DMs bearbeiten.', ...EPHEMERAL });
+    const action = interaction.customId.slice('bww_moderation_dm_modal_'.length);
+    if (!MODERATION_ACTIONS.includes(action)) return interaction.reply({ content: '❌ Ungültige Moderationsaktion.', ...EPHEMERAL });
+    const title = interaction.fields.getTextInputValue('title').trim();
+    const message = interaction.fields.getTextInputValue('message').trim();
+    const appealUrl = interaction.fields.getTextInputValue('appeal_url').trim();
+    if (!title || !message) return interaction.reply({ content: '❌ Titel und Nachricht dürfen nicht leer sein.', ...EPHEMERAL });
+    if (appealUrl) {
+      try { const parsed = new URL(appealUrl); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol'); }
+      catch { return interaction.reply({ content: '❌ Der Antragslink muss eine gültige HTTP- oder HTTPS-URL sein.', ...EPHEMERAL }); }
+    }
+    config.moderationDms ||= {};
+    config.moderationDms[action] = { ...(config.moderationDms[action] || {}), enabled: true, title, message, appealUrl };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    return interaction.reply({ content: '✅ Die DM-Vorlage für **' + action + '** wurde gespeichert und aktiviert.\n\nPlatzhalter: `{server}`, `{user}`, `{username}`, `{moderator}`, `{reason}`, `{action}`, `{appeal_url}`, `{date}`.', ...EPHEMERAL });
+  }
   if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_create_modal') {
     const key = embedDraftKey(interaction.guildId, interaction.user.id);
     const previous = embedModalDrafts.get(key) || {};
@@ -536,6 +554,26 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'moderation-dm') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Moderations-DMs konfigurieren.', ...EPHEMERAL });
+    const action = interaction.options.getString('aktion', true);
+    const enabled = interaction.options.getBoolean('aktiv');
+    config.moderationDms ||= {};
+    if (enabled !== null) {
+      config.moderationDms[action] = { ...(config.moderationDms[action] || {}), enabled };
+      await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+      return interaction.reply({ content: '✅ Moderations-DM für **' + action + '** wurde ' + (enabled ? 'aktiviert' : 'deaktiviert') + '.', ...EPHEMERAL });
+    }
+    const current = config.moderationDms[action] || {};
+    const defaults = require('../utils/moderationDms').DEFAULT_TEMPLATES[action];
+    const modal = new ModalBuilder().setCustomId('bww_moderation_dm_modal_' + action).setTitle('DM-Vorlage: ' + action);
+    const title = new TextInputBuilder().setCustomId('title').setStyle(TextInputStyle.Short).setLabel('Titel').setRequired(true).setMaxLength(100).setValue(String(current.title || defaults.title).slice(0, 100));
+    const message = new TextInputBuilder().setCustomId('message').setStyle(TextInputStyle.Paragraph).setLabel('Nachricht').setRequired(true).setMaxLength(1500).setValue(String(current.message || defaults.message).slice(0, 1500));
+    const appealUrl = new TextInputBuilder().setCustomId('appeal_url').setStyle(TextInputStyle.Short).setLabel('Link zum Entbannungsantrag (optional)').setRequired(false).setMaxLength(500).setPlaceholder('https://…');
+    if (current.appealUrl) appealUrl.setValue(String(current.appealUrl).slice(0, 500));
+    modal.addComponents(new ActionRowBuilder().addComponents(title), new ActionRowBuilder().addComponents(message), new ActionRowBuilder().addComponents(appealUrl));
+    return interaction.showModal(modal);
+  }
   if (command === 'help') {
     if (interaction.options.getSubcommand() === 'commands') {
       return interaction.reply({ ...buildCommandHelpPage(0), ...EPHEMERAL });
@@ -1073,6 +1111,7 @@ module.exports = async (interaction, client) => {
     if (!member) return interaction.reply({ content: '❌ Mitglied nicht gefunden.', ...EPHEMERAL });
     if (!member.kickable) return interaction.reply({ content: '❌ Ich kann dieses Mitglied nicht kicken.', ...EPHEMERAL });
     try { await member.kick(reason); } catch { return interaction.reply({ content: '❌ Kick fehlgeschlagen.', ...EPHEMERAL }); }
+    await sendModerationDM(member.user, interaction.guild, 'kick', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Kick-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `👢 ${member.user.tag} wurde gekickt.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'ban') {
@@ -1091,6 +1130,7 @@ module.exports = async (interaction, client) => {
     if (!member) return interaction.reply({ content: '❌ Mitglied nicht gefunden.', ...EPHEMERAL });
     if (!member.moderatable) return interaction.reply({ content: '❌ Ich kann dieses Mitglied nicht pausieren.', ...EPHEMERAL });
     const ms = minutes * 60 * 1000; try { await member.timeout(ms, reason); } catch { return interaction.reply({ content: '❌ Timeout fehlgeschlagen.', ...EPHEMERAL }); }
+    await sendModerationDM(member.user, interaction.guild, 'timeout', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Timeout-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `⏰ ${member.user.tag} wurde für ${minutes} Minute(n) pausiert.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'giverole') {
