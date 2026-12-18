@@ -10,6 +10,7 @@ const { createStatusMessage } = require('../utils/status');
 const { saveDiscordAttachment, persistEmbedImages } = require('../utils/recurringImages');
 const { handleUnitCommand, listUnits } = require('../utils/units');
 const { issueDashboardCode } = require('../utils/dashboardActions');
+const { sendProtectedLockdownCode, verifyProtectedLockdownCode } = require('../utils/protectedMemberLockdown');
 const { getRaidSettings, saveRaidSettings, lockdownGuild, restoreGuild } = require('../utils/raidProtection');
 const { openDmThread, closeDmThread } = require('../utils/dmRelay');
 const personnel = require('../utils/personnel');
@@ -1019,6 +1020,26 @@ module.exports = async (interaction, client) => {
       } catch (err) { return interaction.reply({ content: `❌ Status-Embed fehlgeschlagen: ${err.message}`, ...EPHEMERAL }); }
     }
     const name = interaction.options.getString('command', true); const role = interaction.options.getRole('role'); const allow = interaction.options.getBoolean('erlauben', true); config.permissions[name] ||= []; if (allow && !config.permissions[name].includes(role.id)) config.permissions[name].push(role.id); if (!allow) config.permissions[name] = config.permissions[name].filter(id => id !== role.id); await saveGuildSettings(interaction.guildId, config, interaction.user.id); return interaction.reply({ content: `✅ Rolle ${role} für /${name} ${allow ? 'erlaubt' : 'entfernt'}.`, ...EPHEMERAL });
+  }
+  if (command === 'lockdown-code') {
+    if (interaction.user.id !== '1370372526001356972') return interaction.reply({ content: '❌ Dieser Command ist ausschließlich für das geschützte Mitglied vorgesehen.', ...EPHEMERAL });
+    if (!interaction.guild || !interaction.guildId) return interaction.reply({ content: '❌ Bitte verwende diesen Command auf dem BWW-Server.', ...EPHEMERAL });
+    const code = interaction.options.getString('code');
+    if (!code) {
+      try {
+        await sendProtectedLockdownCode(interaction.guild, { rotate: true });
+        return interaction.reply({ content: '✅ Ein neuer Sicherheitscode wurde dir per DM gesendet. Der Lockdown bleibt aktiv, bis du diesen Code eingibst.', ...EPHEMERAL });
+      } catch (error) {
+        return interaction.reply({ content: '❌ ' + error.message, ...EPHEMERAL });
+      }
+    }
+    await interaction.deferReply({ ...EPHEMERAL });
+    try {
+      await verifyProtectedLockdownCode(interaction.guild, interaction.user.id, code);
+      return interaction.editReply('🔓 Sicherheitscode bestätigt. Der Server-Rollback wurde ausgeführt und der Lockdown ist aufgehoben.');
+    } catch (error) {
+      return interaction.editReply('❌ ' + error.message);
+    }
   }
   if (!isAllowed(interaction, config)) return interaction.reply({ content: '❌ Du darfst diesen Command nicht benutzen.', ...EPHEMERAL });
   if (command === 'panel-create') {
