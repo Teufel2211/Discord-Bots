@@ -306,7 +306,7 @@ async function restoreProtectedMemberLockdown(guild) {
   await restoreNullableGuildSettings(guild, backup);
   const memberResult = await restoreMemberRoleAssignments(guild, savedMembers, backup.roles, botMember);
   if (memberResult.warnings.length) {
-    console.warn('[BWW Protected Lockdown] Hinweise bei Rollen-Zuweisungen:', memberResult.warnings.slice(0, 10));
+    throw new Error('Mitglieder-Rollenzuweisungen konnten nicht vollständig zurückgesetzt werden: ' + memberResult.warnings.slice(0, 5).join(' | '));
   }
 
   const releasedState = await updateLockdown(guild.id, current => ({
