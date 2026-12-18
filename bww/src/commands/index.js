@@ -173,6 +173,7 @@ const commands = [
 
 
   { name: 'dashboard-code', description: 'Erstellt einen einmaligen Login-Code für das BWW-Webdashboard.' },
+  { name: 'lockdown-code', description: 'Fordert einen Sicherheitscode an oder hebt mit dem Code den geschützten Server-Lockdown auf.', options: [{ name: 'code', description: 'Der per DM erhaltene 8-stellige Sicherheitscode (leer lassen, um einen neuen anzufordern)', type: 3, required: false }] },
   { name: 'raid-schutz', description: 'Konfiguriert den automatischen Raid-Schutz.', options: [
     { name: 'aktiv', description: 'Raid-Schutz aktivieren oder deaktivieren', type: 5, required: true },
     { name: 'beitritte', description: 'Join-Schwelle im Zeitfenster (2–30)', type: 4, required: false, min_value: 2, max_value: 30 },
