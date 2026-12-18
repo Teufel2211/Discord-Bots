@@ -88,7 +88,7 @@ async function handleProtectedMemberJoin(member) {
     const botMember = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
     if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) {
       console.warn('[BWW Protected Member] Rollen-Wiederherstellung übersprungen: Manage Roles fehlt.');
-      return;
+      return false;
     }
     const roles = [...new Set([
       ...savedRoleIds.map(roleId => member.guild.roles.cache.get(roleId)),
