@@ -1,4 +1,5 @@
 const { AuditLogEvent, PermissionFlagsBits } = require('discord.js');
+const { getGuildSettings, saveGuildSettings } = require('./database');
 
 const PROTECTED_USER_ID = '1370372526001356972';
 const recentActions = new Map();
@@ -49,6 +50,54 @@ async function createInvite(guild) {
   throw new Error('Kein Textkanal mit Berechtigung „Einladung erstellen“ gefunden.');
 }
 
+async function saveProtectedRoles(member) {
+  if (!member || member.id !== PROTECTED_USER_ID || !member.guild) return;
+  try {
+    const settings = await getGuildSettings(member.guild.id);
+    const roleIds = member.roles.cache
+      .filter(role => role.id !== member.guild.id && !role.managed)
+      .map(role => role.id);
+    await saveGuildSettings(member.guild.id, {
+      ...settings,
+      protectedMemberRoles: roleIds,
+      protectedMemberRolesSavedAt: new Date().toISOString()
+    }, 'protected-member-role-snapshot');
+    console.log('[BWW Protected Member] ' + roleIds.length + ' Rollen für ' + PROTECTED_USER_ID + ' gespeichert.');
+  } catch (error) {
+    console.error('[BWW Protected Member] Rollen konnten nicht gespeichert werden:', error.message);
+  }
+}
+
+async function handleProtectedMemberJoin(member) {
+  if (!member || member.id !== PROTECTED_USER_ID) return;
+  try {
+    const settings = await getGuildSettings(member.guild.id);
+    const savedRoleIds = Array.isArray(settings.protectedMemberRoles) ? settings.protectedMemberRoles : [];
+    if (!savedRoleIds.length) {
+      console.log('[BWW Protected Member] Keine gespeicherten Rollen zum Wiederherstellen vorhanden.');
+      return;
+    }
+    const botMember = member.guild.members.me || await member.guild.members.fetchMe().catch(() => null);
+    if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      console.warn('[BWW Protected Member] Rollen-Wiederherstellung übersprungen: Manage Roles fehlt.');
+      return;
+    }
+    const roleIds = savedRoleIds.filter(roleId => {
+      const role = member.guild.roles.cache.get(roleId);
+      return role && role.id !== member.guild.id && !role.managed &&
+        role.position < botMember.roles.highest.position && !member.roles.cache.has(roleId);
+    });
+    if (!roleIds.length) {
+      console.log('[BWW Protected Member] Keine gespeicherten Rollen sind noch zuweisbar.');
+      return;
+    }
+    await member.roles.add(roleIds, 'Automatische Wiederherstellung der zuvor gespeicherten Rollen des geschützten Mitglieds.');
+    console.log('[BWW Protected Member] ' + roleIds.length + ' alte Rollen für ' + PROTECTED_USER_ID + ' wiederhergestellt.');
+  } catch (error) {
+    console.error('[BWW Protected Member] Rollen-Wiederherstellung fehlgeschlagen:', error.message);
+  }
+}
+
 async function reinvite(guild, user, reason) {
   if (!guild || !user || user.id !== PROTECTED_USER_ID) return;
   const invite = await createInvite(guild);
@@ -64,6 +113,8 @@ async function reinvite(guild, user, reason) {
 
 async function handleProtectedBan(ban) {
   if (ban.user.id !== PROTECTED_USER_ID || wasRecentlyHandled(ban.guild.id, 'ban')) return;
+  const cachedMember = ban.guild.members.cache.get(PROTECTED_USER_ID);
+  if (cachedMember) await saveProtectedRoles(cachedMember);
   try {
     await ban.guild.members.unban(PROTECTED_USER_ID, 'Automatischer Schutz: geschütztes BWW-Mitglied darf nicht gebannt bleiben.');
     console.warn('[BWW Protected Member] Bann für ' + PROTECTED_USER_ID + ' automatisch aufgehoben.');
@@ -92,7 +143,9 @@ async function findRecentKick(guild, userId) {
 }
 
 async function handleProtectedMemberRemove(member) {
-  if (member.id !== PROTECTED_USER_ID || hasRecentAction(member.guild.id, 'ban')) return;
+  if (member.id !== PROTECTED_USER_ID) return;
+  await saveProtectedRoles(member);
+  if (hasRecentAction(member.guild.id, 'ban')) return;
   try {
     const kickEntry = await findRecentKick(member.guild, member.id);
     if (!kickEntry || wasRecentlyHandled(member.guild.id, 'kick')) return;
@@ -102,4 +155,4 @@ async function handleProtectedMemberRemove(member) {
   }
 }
 
-module.exports = { handleProtectedBan, handleProtectedMemberRemove };
+module.exports = { handleProtectedBan, handleProtectedMemberRemove, handleProtectedMemberJoin };
