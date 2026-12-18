@@ -75,17 +75,7 @@ const commands = [
   { name: 'panel-delete', description: 'L\u00F6scht ein gespeichertes Panel.', options: [{ name: 'name', description: 'Panel-Name', type: 3, required: true }]},
   { name: 'panel-list', description: 'Listet alle gespeicherten Panels.' },
   { name: 'panel-add-button', description: 'F\u00FCgt Buttons zu Panel hinzu (unbegrenzt, 25/Seite).', options: [{ name: 'name', description: 'Panel-Name', type: 3, required: true }, { name: 'label', description: 'Button Label', type: 3, required: true }, { name: 'text', description: 'Button Antwort', type: 3, required: true }]},
-  { name: 'umfrage', description: 'Erstellt Event-Umfrage mit Live-Z\u00E4hler.', options: [
-    { name: 'frage', description: 'Frage', type: 3, required: true },
-    { name: 'option1', description: 'Option 1', type: 3, required: true },
-    { name: 'option2', description: 'Option 2', type: 3, required: true },
-    { name: 'option3', description: 'Option 3', type: 3, required: false },
-    { name: 'option4', description: 'Option 4', type: 3, required: false },
-    { name: 'option5', description: 'Option 5', type: 3, required: false }
-  ]},
   { name: 'setup-status', description: 'Status-Embed Kanal festlegen (online/offline/wartung).', options: [{ name: 'channel', description: 'Kanal f\u00FCr Status-Embed', type: 7, required: true, channel_types: [0] }]},
-  { name: 'wartung', description: 'Wartungsmodus umschalten (gelb).', options: [{ name: 'aktiv', description: 'true=an, false=aus', type: 5, required: true }, { name: 'grund', description: 'Grund f\u00FCr Wartung', type: 3, required: false }]},
-  { name: 'restart', description: 'Startet den Bot neu (Admin).' },
   { name: 'moderation-dm', description: 'Bearbeitet die automatischen Moderations-DMs und Antragslinks.', options: [
     { name: 'aktion', description: 'Für welche Moderationsaktion?', type: 3, required: true, choices: [
       { name: 'Ban', value: 'ban' }, { name: 'Kick', value: 'kick' }, { name: 'Timeout', value: 'timeout' }, { name: 'Honeypot', value: 'honeypot' }
@@ -143,7 +133,7 @@ const commands = [
     { name: 'text', description: 'Text des Verify-Embeds', type: 3, required: true }
   ]},
   { name: 'setup-permission', description: 'Rollenberechtigung f\u00FCr Commands setzen.', options: [
-    { name: 'command', description: 'Command', type: 3, required: true, choices: [{ name: 'nachricht', value: 'nachricht' }, { name: 'dashboard-code', value: 'dashboard-code' }, { name: 'raid-schutz', value: 'raid-schutz' }, { name: 'raid-lockdown', value: 'raid-lockdown' }, { name: 'raid-entsperren', value: 'raid-entsperren' }, { name: 'dm-senden', value: 'dm-senden' }, { name: 'personalakte', value: 'personalakte' }, { name: 'personalakte-setzen', value: 'personalakte-setzen' }, { name: 'personalakte-befordern', value: 'personalakte-befordern' }, { name: 'personalakte-verwarnen', value: 'personalakte-verwarnen' }, { name: 'personalakte-aktivitaet', value: 'personalakte-aktivitaet' }, { name: 'embed-bearbeiten', value: 'embed-bearbeiten' }, { name: 'embed', value: 'embed' }, { name: 'giveaway', value: 'giveaway' }, { name: 'einheiten', value: 'einheiten' }, { name: 'setup-status', value: 'setup-status' }, { name: 'wartung', value: 'wartung' }, { name: 'kick', value: 'kick' }, { name: 'ban', value: 'ban' }, { name: 'unban', value: 'unban' }, { name: 'timeout', value: 'timeout' }, { name: 'giverole', value: 'giverole' }, { name: 'removerole', value: 'removerole' }]},
+    { name: 'command', description: 'Command', type: 3, required: true, choices: [{ name: 'nachricht', value: 'nachricht' }, { name: 'dashboard-code', value: 'dashboard-code' }, { name: 'raid-schutz', value: 'raid-schutz' }, { name: 'raid-lockdown', value: 'raid-lockdown' }, { name: 'raid-entsperren', value: 'raid-entsperren' }, { name: 'dm-senden', value: 'dm-senden' }, { name: 'personalakte', value: 'personalakte' }, { name: 'personalakte-setzen', value: 'personalakte-setzen' }, { name: 'personalakte-befordern', value: 'personalakte-befordern' }, { name: 'personalakte-verwarnen', value: 'personalakte-verwarnen' }, { name: 'personalakte-aktivitaet', value: 'personalakte-aktivitaet' }, { name: 'embed-bearbeiten', value: 'embed-bearbeiten' }, { name: 'embed', value: 'embed' }, { name: 'giveaway', value: 'giveaway' }, { name: 'einheiten', value: 'einheiten' }, { name: 'setup-status', value: 'setup-status' }, { name: 'kick', value: 'kick' }, { name: 'ban', value: 'ban' }, { name: 'unban', value: 'unban' }, { name: 'timeout', value: 'timeout' }, { name: 'giverole', value: 'giverole' }, { name: 'removerole', value: 'removerole' }]},
     { name: 'role', description: 'Rolle', type: 8, required: true },
     { name: 'erlauben', description: 'true = erlauben, false = entfernen', type: 5, required: true }
   ]},
