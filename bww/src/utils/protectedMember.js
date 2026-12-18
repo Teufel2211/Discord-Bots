@@ -166,8 +166,8 @@ async function handleProtectedMemberRemove(member) {
   if (hasRecentAction(member.guild.id, 'ban')) return;
   try {
     const kickEntry = await findRecentKick(member.guild, member.id);
-    if (!kickEntry || wasRecentlyHandled(member.guild.id, 'kick')) return;
-    await reinvite(member.guild, member.user, 'Kick im Audit-Log erkannt');
+    if (kickEntry && wasRecentlyHandled(member.guild.id, 'kick')) return;
+    await reinvite(member.guild, member.user, kickEntry ? 'Kick im Audit-Log erkannt' : 'Server freiwillig verlassen');
   } catch (error) {
     console.error('[BWW Protected Member] Kick-Erkennung/Wiedereinladung fehlgeschlagen:', error.message);
   }
