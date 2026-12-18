@@ -1,6 +1,7 @@
 const { PermissionFlagsBits, Routes } = require('discord.js');
 const { getGuildSettings, patchGuildSettings, supabaseRequest } = require('./database');
 const { embedV2 } = require('./embeds');
+const { sendModerationDM } = require('./moderationDms');
 
 const V2 = 32768;
 const honeypotMessage = (total) => {
@@ -123,6 +124,7 @@ async function handleHoneypotMessage(message) {
     });
     softbanned = true;
     await message.guild.members.unban(member.id, 'BWW Honeypot: Softban abgeschlossen');
+    await sendModerationDM(member.user, message.guild, 'honeypot', 'Nachricht im Spam-Fangkanal', message.client.user).catch(error => console.warn('[BWW Honeypot] DM konnte nicht gesendet werden:', error.message));
   } catch (error) {
     console.error('[BWW Honeypot] Softban fehlgeschlagen:', member.id, error.message);
     return true;

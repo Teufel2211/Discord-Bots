@@ -17,6 +17,7 @@ const { createServerBackup, restoreServerBackup } = require('../utils/serverBack
 const { saveServerBackup, listServerBackups, getServerBackup } = require('../utils/serverBackupStorage');
 const backupRestoreSelections = new Map();
 const { setupHoneypot } = require('../utils/honeypot');
+const { sendModerationDM, MODERATION_ACTIONS } = require('../utils/moderationDms');
 
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const V2 = MessageFlags.IsComponentsV2;
@@ -172,6 +173,23 @@ module.exports = async (interaction, client) => {
     return interaction.respond([]);
   }
   const config = await getGuildSettings(interaction.guildId);
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('bww_moderation_dm_modal_')) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Moderations-DMs bearbeiten.', ...EPHEMERAL });
+    const action = interaction.customId.slice('bww_moderation_dm_modal_'.length);
+    if (!MODERATION_ACTIONS.includes(action)) return interaction.reply({ content: '❌ Ungültige Moderationsaktion.', ...EPHEMERAL });
+    const title = interaction.fields.getTextInputValue('title').trim();
+    const message = interaction.fields.getTextInputValue('message').trim();
+    const appealUrl = interaction.fields.getTextInputValue('appeal_url').trim();
+    if (!title || !message) return interaction.reply({ content: '❌ Titel und Nachricht dürfen nicht leer sein.', ...EPHEMERAL });
+    if (appealUrl) {
+      try { const parsed = new URL(appealUrl); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol'); }
+      catch { return interaction.reply({ content: '❌ Der Antragslink muss eine gültige HTTP- oder HTTPS-URL sein.', ...EPHEMERAL }); }
+    }
+    config.moderationDms ||= {};
+    config.moderationDms[action] = { ...(config.moderationDms[action] || {}), enabled: true, title, message, appealUrl };
+    await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+    return interaction.reply({ content: '✅ Die DM-Vorlage für **' + action + '** wurde gespeichert und aktiviert.\n\nPlatzhalter: `{server}`, `{user}`, `{username}`, `{moderator}`, `{reason}`, `{action}`, `{appeal_url}`, `{date}`.', ...EPHEMERAL });
+  }
   if (interaction.isModalSubmit() && interaction.customId === 'bww_embed_create_modal') {
     const key = embedDraftKey(interaction.guildId, interaction.user.id);
     const previous = embedModalDrafts.get(key) || {};
@@ -536,6 +554,26 @@ module.exports = async (interaction, client) => {
   }
   if (!interaction.isChatInputCommand()) return;
   const command = interaction.commandName;
+  if (command === 'moderation-dm') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ content: '❌ Nur Administratoren dürfen Moderations-DMs konfigurieren.', ...EPHEMERAL });
+    const action = interaction.options.getString('aktion', true);
+    const enabled = interaction.options.getBoolean('aktiv');
+    config.moderationDms ||= {};
+    if (enabled !== null) {
+      config.moderationDms[action] = { ...(config.moderationDms[action] || {}), enabled };
+      await saveGuildSettings(interaction.guildId, config, interaction.user.id);
+      return interaction.reply({ content: '✅ Moderations-DM für **' + action + '** wurde ' + (enabled ? 'aktiviert' : 'deaktiviert') + '.', ...EPHEMERAL });
+    }
+    const current = config.moderationDms[action] || {};
+    const defaults = require('../utils/moderationDms').DEFAULT_TEMPLATES[action];
+    const modal = new ModalBuilder().setCustomId('bww_moderation_dm_modal_' + action).setTitle('DM-Vorlage: ' + action);
+    const title = new TextInputBuilder().setCustomId('title').setStyle(TextInputStyle.Short).setLabel('Titel').setRequired(true).setMaxLength(100).setValue(String(current.title || defaults.title).slice(0, 100));
+    const message = new TextInputBuilder().setCustomId('message').setStyle(TextInputStyle.Paragraph).setLabel('Nachricht').setRequired(true).setMaxLength(1500).setValue(String(current.message || defaults.message).slice(0, 1500));
+    const appealUrl = new TextInputBuilder().setCustomId('appeal_url').setStyle(TextInputStyle.Short).setLabel('Link zum Entbannungsantrag (optional)').setRequired(false).setMaxLength(500).setPlaceholder('https://…');
+    if (current.appealUrl) appealUrl.setValue(String(current.appealUrl).slice(0, 500));
+    modal.addComponents(new ActionRowBuilder().addComponents(title), new ActionRowBuilder().addComponents(message), new ActionRowBuilder().addComponents(appealUrl));
+    return interaction.showModal(modal);
+  }
   if (command === 'help') {
     if (interaction.options.getSubcommand() === 'commands') {
       return interaction.reply({ ...buildCommandHelpPage(0), ...EPHEMERAL });
@@ -1073,12 +1111,14 @@ module.exports = async (interaction, client) => {
     if (!member) return interaction.reply({ content: '❌ Mitglied nicht gefunden.', ...EPHEMERAL });
     if (!member.kickable) return interaction.reply({ content: '❌ Ich kann dieses Mitglied nicht kicken.', ...EPHEMERAL });
     try { await member.kick(reason); } catch { return interaction.reply({ content: '❌ Kick fehlgeschlagen.', ...EPHEMERAL }); }
+    await sendModerationDM(member.user, interaction.guild, 'kick', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Kick-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `👢 ${member.user.tag} wurde gekickt.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'ban') {
     const user = interaction.options.getUser('user'); const reason = interaction.options.getString('grund') || 'Kein Grund angegeben';
     if (!user) return interaction.reply({ content: '❌ Benutzer nicht gefunden.', ...EPHEMERAL });
     try { await interaction.guild.bans.create(user.id, { reason }); } catch { return interaction.reply({ content: '❌ Ban fehlgeschlagen. Prüfe Rechte/Rollenposition.', ...EPHEMERAL }); }
+    await sendModerationDM(user, interaction.guild, 'ban', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Ban-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `🔨 ${user.tag} wurde gebannt.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'unban') {
@@ -1091,6 +1131,7 @@ module.exports = async (interaction, client) => {
     if (!member) return interaction.reply({ content: '❌ Mitglied nicht gefunden.', ...EPHEMERAL });
     if (!member.moderatable) return interaction.reply({ content: '❌ Ich kann dieses Mitglied nicht pausieren.', ...EPHEMERAL });
     const ms = minutes * 60 * 1000; try { await member.timeout(ms, reason); } catch { return interaction.reply({ content: '❌ Timeout fehlgeschlagen.', ...EPHEMERAL }); }
+    await sendModerationDM(member.user, interaction.guild, 'timeout', reason, interaction.user).catch(error => console.warn('[BWW Moderation] Timeout-DM fehlgeschlagen:', error.message));
     return interaction.reply({ content: `⏰ ${member.user.tag} wurde für ${minutes} Minute(n) pausiert.\n**Grund:** ${reason}`, ...EPHEMERAL });
   }
   if (command === 'giverole') {
@@ -1554,7 +1595,7 @@ module.exports = async (interaction, client) => {
   }
   if (command === 'setup') {
     const container = new ContainerBuilder().setAccentColor(0x2F3136);
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent('## BWW Setup\n`/setup-welcome` [channel] [text] [title?] → Welcome\n`/setup-verify` → Verify\n`/setup-status` [channel] → Status-Embed\n`/setup-permission` → Command-Berechtigungen\n`/setup-logs` → getrennte Bot- und Command-Logs\n`/rover-freigabe` → eigene RoVer-Einwilligung anfordern\n`/rover-lookup` → eigene RoVer-Verknüpfung prüfen\n`/rover-sync` → eigene Rollen/Nickname synchronisieren\n`/restart` → Bot neu starten\n`/wartung` → Wartung an/aus\n`/panel-create` → Custom Panel (10 Buttons) speichern+senden\n`/panel-add-button` → Button hinzufügen\n`/panel-send`/`/panel-delete`/`/panel-list` → Panels verwalten\n`/nachricht-wiederholen` → Nachricht regelmäßig senden\n`/wiederholung-stoppen`/`/wiederholung-liste` → Wiederholungen verwalten\n`/embed` → Embed mit HEX-Farbe und Bild-Upload\n`/kick`, `/ban`, `/unban`, `/timeout` → Moderation\n`/giverole`, `/removerole` → Rollen verwalten\n`/selfrollen-panel` → Self-Role-Panel mit Embed und Rollen-Buttons erstellen verwalten\n`/selfrollen-panel` → Self-Role-Menü erstellen\n`/einheit-erstellen` → Kompanien, Züge und Gruppen\n`/einheit-liste`, `/einheit-info` → Einheiten anzeigen\n`/einheit-mitglied`, `/einheit-entfernen` → Personalverwaltung'));
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent('## BWW Setup\n`/setup-welcome` [channel] [text] [title?] → Welcome\n`/setup-verify` → Verify\n`/setup-status` [channel] → Status-Embed\n`/setup-permission` → Command-Berechtigungen\n`/setup-logs` → getrennte Bot- und Command-Logs\n`/rover-freigabe` → eigene RoVer-Einwilligung anfordern\n`/rover-lookup` → eigene RoVer-Verknüpfung prüfen\n`/rover-sync` → eigene Rollen/Nickname synchronisieren\n`/restart` → Bot neu starten\n`/wartung` → Wartung an/aus\n`/panel-create` → Custom Panel (10 Buttons) speichern+senden\n`/panel-add-button` → Button hinzufügen\n`/panel-send`/`/panel-delete`/`/panel-list` → Panels verwalten\n`/nachricht-wiederholen` → Nachricht regelmäßig senden\n`/wiederholung-stoppen`/`/wiederholung-liste` → Wiederholungen verwalten\n`/embed` → Embed mit HEX-Farbe und Bild-Upload\n`/kick`, `/ban`, `/unban`, `/timeout` → Moderation\n`/moderation-dm` → DM-Vorlagen und Entbannungslinks bearbeiten\n`/giverole`, `/removerole` → Rollen verwalten\n`/selfrollen-panel` → Self-Role-Panel mit Embed und Rollen-Buttons erstellen verwalten\n`/selfrollen-panel` → Self-Role-Menü erstellen\n`/einheit-erstellen` → Kompanien, Züge und Gruppen\n`/einheit-liste`, `/einheit-info` → Einheiten anzeigen\n`/einheit-mitglied`, `/einheit-entfernen` → Personalverwaltung'));
     container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent('**Welcome-Platzhalter:**\n`{user}` → Ping\n`{username}` → Name\n`{displayname}` → Server-Nickname\n`{server}` → Servername\n`{id}` → User-ID\n`{count}` → Mitgliederzahl\n\nDer Avatar des Users erscheint automatisch oben rechts.'));
     return interaction.reply({ components: [container], flags: EPHEMERAL_V2 });
