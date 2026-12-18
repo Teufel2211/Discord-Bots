@@ -37,7 +37,7 @@ async function sendProtectedLockdownCode(guild, { rotate = false } = {}) {
   } catch (error) {
     await updateLockdown(guild.id, current => ({ ...current, codeDelivery: 'failed', codeDeliveryError: String(error.message || error).slice(0, 300) })).catch(() => {});
     console.error('[BWW Protected Lockdown] Sicherheitscode konnte nicht per DM zugestellt werden:', error.message);
-    throw new Error('Sicherheitscode wurde gespeichert, konnte aber nicht per DM zugestellt werden. Prüfe deine Discord-DM-Einstellungen und fordere ihn nach dem Beitritt mit /lockdown-code erneut an.');
+    return false;
   }
   return true;
 }
