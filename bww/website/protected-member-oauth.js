@@ -8,7 +8,9 @@ function required(name) {
   return value;
 }
 function sign(value) {
-  return crypto.createHmac('sha256', required('BWW_PROTECTED_OAUTH_STATE_SECRET')).update(value).digest('hex');
+  const secret = required('BWW_PROTECTED_OAUTH_STATE_SECRET');
+  if (secret.length < 32) throw new Error('BWW_PROTECTED_OAUTH_STATE_SECRET muss mindestens 32 Zeichen enthalten.');
+  return crypto.createHmac('sha256', secret).update(value).digest('hex');
 }
 function encodeState(guildId) {
   const payload = Buffer.from(JSON.stringify({ guildId, userId: PROTECTED_USER_ID, issuedAt: Date.now(), nonce: crypto.randomBytes(16).toString('hex') })).toString('base64url');
