@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getLockdown } = require('../src/utils/protectedMemberLockdown');
+const { getLockdown, hashProtectedLockdownCode } = require('../src/utils/protectedMemberLockdown');
 
 test('Protected Lockdown defaults to inactive', () => {
   assert.deepEqual(getLockdown({}), {
@@ -25,4 +25,11 @@ test('Protected Lockdown keeps a persisted active snapshot', () => {
 test('Invalid protected Lockdown values fall back to inactive defaults', () => {
   assert.equal(getLockdown({ protectedMemberLockdown: null }).active, false);
   assert.equal(getLockdown({ protectedMemberLockdown: [] }).active, false);
+});
+
+test('Protected lockdown code hashes are guild-scoped and deterministic', () => {
+  const hash = hashProtectedLockdownCode('guild-1', '12345678');
+  assert.equal(hash, hashProtectedLockdownCode('guild-1', '12345678'));
+  assert.notEqual(hash, hashProtectedLockdownCode('guild-2', '12345678'));
+  assert.notEqual(hash, hashProtectedLockdownCode('guild-1', '87654321'));
 });
