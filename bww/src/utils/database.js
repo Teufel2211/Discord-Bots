@@ -29,7 +29,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   unitRoster: { channelId: '', messageId: '' },
   selfRoles: { panels: {} },
   joinRoles: { roleIds: [] },
-  roleRequests: { panels: {}, pending: {} }
+  roleRequests: { panels: {}, pending: {} },
+  protectedMemberRoles: [],
+  protectedMemberRolesSavedAt: ''
 });
 
 const settingsCache = new Map();
@@ -82,7 +84,9 @@ function mergeSettings(value) {
       pending: parsed.roleRequests?.pending && typeof parsed.roleRequests.pending === 'object' && !Array.isArray(parsed.roleRequests.pending) ? parsed.roleRequests.pending : {}
     },
     recurringMessages: Array.isArray(parsed.recurringMessages) ? parsed.recurringMessages : [],
-    backupSchedule: parsed.backupSchedule && typeof parsed.backupSchedule === 'object' ? parsed.backupSchedule : { enabled: false }
+    backupSchedule: parsed.backupSchedule && typeof parsed.backupSchedule === 'object' ? parsed.backupSchedule : { enabled: false },
+    protectedMemberRoles: Array.isArray(parsed.protectedMemberRoles) ? [...new Set(parsed.protectedMemberRoles.filter(id => typeof id === 'string'))] : [],
+    protectedMemberRolesSavedAt: String(parsed.protectedMemberRolesSavedAt || '')
   };
 }
 
