@@ -464,6 +464,7 @@ Diese Werte müssen sowohl im BWW-Bot-Prozess als auch im Dashboard-Prozess verf
 
 - `DISCORD_CLIENT_ID` – Application ID derselben Discord-Anwendung wie der Bot.
 - `DISCORD_CLIENT_SECRET` – OAuth2 Client Secret aus dem Discord Developer Portal.
+- Der Bot benötigt außerdem `View Audit Log`, damit eine bevorstehende Entfernung über Audit-Log-Ereignisse best-effort erkannt werden kann.
 - `BWW_PROTECTED_OAUTH_REDIRECT_URI` – exakt registrierte HTTPS-Callback-URL, z. B. `https://<deine-dashboard-domain>/protected-member/oauth/callback`.
 - `BWW_PROTECTED_OAUTH_STATE_SECRET` – zufälliges Geheimnis mit mindestens 32 Zeichen zum Signieren des OAuth2-Status.
 - `BWW_PROTECTED_OAUTH_ENCRYPTION_KEY` – separates zufälliges Geheimnis mit mindestens 32 Zeichen zur Verschlüsselung der Tokens.
